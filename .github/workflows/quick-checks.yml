@@ -62,6 +62,8 @@ jobs:
           make test-module-signing
       - name: Verify the PR cache cleanup keeps manifests main still uses
         run: make test-cache-tag-cleanup
+      - name: Verify the release provenance lists every source tarball
+        run: make test-source-provenance
       - name: Verify every Dockerfile COPY source is in the build context
         run: make test-copy-context
       - name: Verify the image-input skip list matches what the build reads
