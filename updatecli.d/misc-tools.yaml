@@ -54,9 +54,13 @@ sources:
       - trimprefix: v
 
   ca_certificates:
-    kind: gittag
+    # Read the tags through the GitLab API. Cloning the repo from the CI
+    # runners gets a 418 from gitlab.alpinelinux.org's bot protection.
+    kind: gitlab/tag
     spec:
-      url: https://gitlab.alpinelinux.org/alpine/ca-certificates.git
+      owner: alpine
+      repository: ca-certificates
+      url: https://gitlab.alpinelinux.org/
       versionfilter:
         kind: time
         pattern: '20060102'
