@@ -1977,8 +1977,9 @@ jobs:
   # reach the signing identity. attest-prepare reads the BuildKit provenance
   # of each released index and maps every hadron-sources image in it to its
   # tarball in sources.yaml. attest then signs each index by digest and
-  # attests that provenance. Only attest has id-token, and it checks out and
-  # runs no code from the repository.
+  # attests that provenance. Only attest has id-token. It builds no code and
+  # checks out only source-provenance.sh, which writes the predicate fields
+  # from its own run, because GitHub checks them against its token.
   #
   # Verify with:
   #   cosign verify ghcr.io/kairos-io/hadron:<tag> \
@@ -2019,11 +2020,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build the provenance of each image
+      - name: Collect the dependencies of each image
         id: provenance
         run: |
           set -euo pipefail
-          mkdir -p predicates
+          mkdir -p deps
           list='[]'
           for f in digests/*; do
             name=${f##*/}
@@ -2042,8 +2043,8 @@ jobs:
               echo "::error::${name}: ${sboms} SBOMs for ${platforms} platforms"
               exit 1
             fi
-            ./.github/scripts/source-provenance.sh sources.yaml "provenance-${name}.json" \
-              > "predicates/${name}.json"
+            ./.github/scripts/source-provenance.sh deps sources.yaml "provenance-${name}.json" \
+              > "deps/${name}.json"
             list=$(jq -c --arg n "$name" --arg i "$image" --arg d "$digest" \
               '. + [{name: $n, image: $i, digest: $d}]' <<<"$list")
           done
@@ -2055,8 +2056,8 @@ jobs:
           echo "images=${list}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: predicates
-          path: predicates/
+          name: provenance-deps
+          path: deps/
           if-no-files-found: error
           retention-days: 7
 
@@ -2069,15 +2070,25 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.attest-prepare.outputs.images) }}
     permissions:
+      contents: read  # check out source-provenance.sh
       id-token: write  # keyless cosign signature and attestation
       attestations: write
       artifact-metadata: write  # storage record for push-to-registry
       packages: write  # push signature and attestation to ghcr.io
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          sparse-checkout: .github/scripts/source-provenance.sh
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: predicates
-          path: predicates
+          name: provenance-deps
+          path: deps
+      # In this job, so ref, run attempt and runner match the token, re-runs included.
+      - name: Build the provenance predicate
+        env:
+          NAME: ${{ matrix.name }}
+        run: ./.github/scripts/source-provenance.sh predicate "deps/${NAME}.json" > "${RUNNER_TEMP}/predicate.json"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
@@ -2098,7 +2109,7 @@ jobs:
           subject-name: ${{ matrix.image }}
           subject-digest: ${{ matrix.digest }}
           predicate-type: https://slsa.dev/provenance/v1
-          predicate-path: predicates/${{ matrix.name }}.json
+          predicate-path: ${{ runner.temp }}/predicate.json
           push-to-registry: true
 
   # ============================================================================
