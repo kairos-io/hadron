@@ -76,7 +76,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The merge commit and both its parents: enough to diff the pull
           # request against the base it merges into.
@@ -143,26 +143,26 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
           buildkitd-config-inline: |
             [worker.oci]
               max-parallelism = 4
       - name: Expose the GitHub cache runtime to BuildKit
-        uses: crazy-max/ghaction-github-runtime@v4
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       - name: Extract metadata (tags, labels) for Docker
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
       # Build the kernel stage itself: the image jobs COPY --from it, and its
       # last layers (kernel and modules) are all that mode=min needs to export.
       - name: Build the kernel
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
         with:
@@ -196,24 +196,24 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
           buildkitd-config-inline: |
             [worker.oci]
               max-parallelism = 4
       - name: Expose the GitHub cache runtime to BuildKit
-        uses: crazy-max/ghaction-github-runtime@v4
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       - name: Extract metadata (tags, labels) for Docker
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
       - name: Build PR
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
         with:
@@ -247,31 +247,31 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
           buildkitd-config-inline: |
             [worker.oci]
               max-parallelism = 4
       - name: Expose the GitHub cache runtime to BuildKit
-        uses: crazy-max/ghaction-github-runtime@v4
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       - name: Extract metadata (tags, labels) for Docker
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
       - name: Log in to quay.io (push per-PR build cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
           username: ${{ secrets.QUAY_IO_USERNAME }}
           password: ${{ secrets.QUAY_IO_PASSWORD }}
       - name: Build PR
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
         with:
@@ -301,7 +301,7 @@ jobs:
             ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref=quay.io/kairos/hadron-build-cache:pr-{0}-container-amd64,mode=max,ignore-error=true,compression=zstd,compression-level=3,oci-mediatypes=true,image-manifest=true', env.PR_NUM) || '' }}
           target: container
       - name: Test container image (build-time smoke)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
         with:
@@ -314,7 +314,7 @@ jobs:
             type=gha,scope=hadron-container
             type=registry,ref=quay.io/kairos/hadron-build-cache:container-amd64,mode=max
       - name: Install Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # These workers cap at 100Mb/s, so a congested one turns even the Go
         # toolchain download into a crawl, and a worker that cannot manage two
         # minutes here is not going to manage the image pulls later either.
@@ -351,31 +351,31 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
           buildkitd-config-inline: |
             [worker.oci]
               max-parallelism = 4
       - name: Expose the GitHub cache runtime to BuildKit
-        uses: crazy-max/ghaction-github-runtime@v4
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       - name: Extract metadata (tags, labels) for Docker
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
       - name: Log in to quay.io (push per-PR build cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
           username: ${{ secrets.QUAY_IO_USERNAME }}
           password: ${{ secrets.QUAY_IO_PASSWORD }}
       - name: Build PR
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
         with:
@@ -423,7 +423,7 @@ jobs:
           platform: linux/amd64
           expect: files/kernel/module-signing/ci-signing-key.pem
       - name: Install Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # These workers cap at 100Mb/s, so a congested one turns even the Go
         # toolchain download into a crawl, and a worker that cannot manage two
         # minutes here is not going to manage the image pulls later either.
@@ -457,7 +457,7 @@ jobs:
         run: |
           docker save hadron-amd64:${{ github.sha }} | gzip > hadron-amd64.tar.gz
       - name: Upload the image
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hadron-amd64-image
           path: hadron-amd64.tar.gz
@@ -478,31 +478,31 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
           buildkitd-config-inline: |
             [worker.oci]
               max-parallelism = 4
       - name: Expose the GitHub cache runtime to BuildKit
-        uses: crazy-max/ghaction-github-runtime@v4
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       - name: Extract metadata (tags, labels) for Docker
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
       - name: Log in to quay.io (push per-PR build cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
           username: ${{ secrets.QUAY_IO_USERNAME }}
           password: ${{ secrets.QUAY_IO_PASSWORD }}
       - name: Build PR
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
         with:
@@ -554,7 +554,7 @@ jobs:
         run: |
           docker save hadron-trusted-${{ github.sha }}:24h | gzip > hadron-trusted.tar.gz
       - name: Upload the image
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hadron-trusted-image
           path: hadron-trusted.tar.gz
@@ -577,7 +577,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Generate combined component versions report
@@ -608,7 +608,7 @@ jobs:
       - name: Post sticky PR comment
         # Fork PRs only get a read-only token; never block the pipeline on it.
         continue-on-error: true
-        uses: marocchino/sticky-pull-request-comment@v3.0.5
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: component-versions-report
           path: /tmp/component-comment.md
@@ -619,7 +619,7 @@ jobs:
       - hadron-bios-amd64
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # From 2026-10-19 the ubuntu-latest label is Ubuntu 26.04, whose runner
       # image ships docker 29 on the containerd image store. The archive this
       # job saves is read by go-containerregistry inside AuroraBoot, which
@@ -630,7 +630,7 @@ jobs:
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Download the image
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hadron-amd64-image
       - name: Load the image
@@ -706,7 +706,7 @@ jobs:
         with:
           archive: hadron-init-bios-amd64.tar.gz
       - name: Upload the image
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hadron-init-bios-amd64-image
           path: hadron-init-bios-amd64.tar.gz
@@ -721,7 +721,7 @@ jobs:
       - hadron-trusted-amd64
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # From 2026-10-19 the ubuntu-latest label is Ubuntu 26.04, whose runner
       # image ships docker 29 on the containerd image store. The archive this
       # job saves is read by go-containerregistry inside AuroraBoot, which
@@ -732,7 +732,7 @@ jobs:
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Download the image
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hadron-trusted-image
       - name: Load the image
@@ -779,7 +779,7 @@ jobs:
         with:
           archive: hadron-init-trusted.tar.gz
       - name: Upload the image
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hadron-init-trusted-image
           path: hadron-init-trusted.tar.gz
@@ -794,7 +794,7 @@ jobs:
       - build-kairos-bios-amd64
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # AuroraBoot resolves docker:<name> through the socket below, so this
       # daemon exports the image as well as holding it, and the export has to
       # be the legacy layout for the same reason the producer's save does.
@@ -804,11 +804,11 @@ jobs:
         uses: ./.github/actions/classic-image-store
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
       - name: Download the image
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hadron-init-bios-amd64-image
       - name: Load the image
@@ -825,7 +825,7 @@ jobs:
           --override-name kairos-hadron-bios-${{ github.sha }} \
           docker:hadron-init-bios-amd64:${{ github.sha }}
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kairos-hadron-bios-${{ github.sha }}.iso.zip
           path: build/*.iso
@@ -836,7 +836,7 @@ jobs:
       - build-kairos-trusted-amd64
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # AuroraBoot resolves docker:<name> through the socket below, so this
       # daemon exports the image as well as holding it, and the export has to
       # be the legacy layout for the same reason the producer's save does.
@@ -846,11 +846,11 @@ jobs:
         uses: ./.github/actions/classic-image-store
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
       - name: Download the image
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hadron-init-trusted-image
       - name: Load the image
@@ -874,7 +874,7 @@ jobs:
           --overlay-iso /overlay \
           docker:hadron-init-trusted:${{ github.sha }}
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kairos-hadron-trusted-${{ github.sha }}.iso.zip
           path: build/*.iso
@@ -895,11 +895,11 @@ jobs:
           - "recovery"
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Install Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # These workers cap at 100Mb/s, so a congested one turns even the Go
         # toolchain download into a crawl, and a worker that cannot manage two
         # minutes here is not going to manage the image pulls later either.
@@ -916,7 +916,7 @@ jobs:
           # budget above and failed two jobs whose work had already passed.
           cache: false
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kairos-hadron-bios-${{ github.sha }}.iso.zip
       - name: Enable KVM group perms
@@ -938,7 +938,7 @@ jobs:
           cp tests/go.* .
           go mod download
           go run github.com/onsi/ginkgo/v2/ginkgo -v --fail-fast -r --label-filter "${{ matrix.test }}" ./tests/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: ${{ matrix.test }}-${{github.sha}}.logs.zip
@@ -963,11 +963,11 @@ jobs:
           - "acceptance-trusted-boot-assessment"
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Install Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # These workers cap at 100Mb/s, so a congested one turns even the Go
         # toolchain download into a crawl, and a worker that cannot manage two
         # minutes here is not going to manage the image pulls later either.
@@ -984,7 +984,7 @@ jobs:
           # budget above and failed two jobs whose work had already passed.
           cache: false
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kairos-hadron-trusted-${{ github.sha }}.iso.zip
       - name: Enable KVM group perms
@@ -1009,7 +1009,7 @@ jobs:
           cp tests/go.* .
           go mod download
           go run github.com/onsi/ginkgo/v2/ginkgo -v --fail-fast -r --label-filter "${{ matrix.test }}" ./tests/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           # One name per matrix cell: two failing cells uploading under the
@@ -1031,9 +1031,9 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Log in to ghcr.io (for :main baseline images)
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -1047,11 +1047,11 @@ jobs:
       # The cloud kernel variants are not built on a pull request, so the
       # report skips them (see image-size-report.sh).
       - name: Download hadron-amd64-image
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hadron-amd64-image
       - name: Download hadron-trusted-image
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hadron-trusted-image
       - name: Load the images
@@ -1066,7 +1066,7 @@ jobs:
         # Fork PRs only get a read-only token, so posting will fail there; the
         # step summary above is still written. Never block the pipeline on it.
         continue-on-error: true
-        uses: marocchino/sticky-pull-request-comment@v3.0.5
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: image-size-report
           path: report.md
@@ -1110,14 +1110,14 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: hack
       - name: Report job timings
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./hack/ci-timing-report.sh timings.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ hashFiles('timings.json') != '' }}
         with:
           name: ci-timings

@@ -9,6 +9,10 @@
       "matchManagers": ["dockerfile"],
       "matchPackageNames": ["ghcr.io/kairos-io/hadron-sources/**"],
       "enabled": false
+    },
+    {
+      "matchDepTypes": ["action"],
+      "pinDigests": true
     }
   ]
 }

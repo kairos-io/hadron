@@ -26,7 +26,7 @@ jobs:
       configs: ${{ steps.list.outputs.configs }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: List the Updatecli manifests
         id: list
         # The matrix used to restate this directory by hand. It never
@@ -64,7 +64,7 @@ jobs:
             config: ${{ fromJSON(needs.discover.outputs.configs) }}
     steps:
       - name: Install Updatecli in the runner
-        uses: updatecli/updatecli-action@v3.12.0
+        uses: updatecli/updatecli-action@31fd7444d8787ff461dc389ce9e89eb71a187ee3 # v3.12.0
       - name: commit and push changes
         env:
           # updatecli's github release sources, autobumper-changelog.rb and gh
