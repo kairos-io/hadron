@@ -274,7 +274,7 @@ packages:
 
   flex:
     version_arg: FLEX_VERSION
-    sha256: 4a9de7f658d6e6c07cc6d309a6bb99395db0d1980a03ff05255126c070142c99
+    sha256: f4bf0b01ab663e38051c66b84418138ed6b8b1f84262d655703f710cc0bfa549
     urls:
       - https://github.com/westes/flex/releases/download/v${version}/flex-${version}.tar.gz
     filename: flex.tar.gz
