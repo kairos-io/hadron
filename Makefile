@@ -202,6 +202,7 @@ test-source-probe: ## Verify the source-cache probe retries a stalled connection
 .PHONY: test-workflow-gates
 test-workflow-gates: ## Verify every pull_request job that logs into quay excludes forks and dependabot
 	@./tests/workflow-secret-gates.sh
+	@sh ./tests/workflow-secret-gates_test.sh
 
 .PHONY: test-image-inputs
 test-image-inputs: ## Verify the path gate's skip list against the Dockerfile and PR_multiarch.yml

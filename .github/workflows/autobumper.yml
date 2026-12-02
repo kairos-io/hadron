@@ -8,13 +8,7 @@ on:
     # Run once a day
     - cron: "0 0 * * *"
 
-permissions:
-  # Required by Updatecli to create Git Commit(s)
-  contents: "write"
-  # Required by Updatecli to open GitHub pull request
-  pull-requests: "write"
-  # Required by Updatecli to update GitHub action workflows
-  actions: "write"
+permissions: {}
 
 jobs:
   discover:
@@ -26,7 +20,9 @@ jobs:
       configs: ${{ steps.list.outputs.configs }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: List the Updatecli manifests
         id: list
         # The matrix used to restate this directory by hand. It never
@@ -55,6 +51,13 @@ jobs:
 
   updatecli:
     needs: discover
+    permissions:
+      # Required by Updatecli to create Git Commit(s)
+      contents: "write"
+      # Required by Updatecli to open GitHub pull request
+      pull-requests: "write"
+      # Required by Updatecli to update GitHub action workflows
+      actions: "write"
     runs-on: "ubuntu-latest"
     strategy:
         # Each config is an independent bump group. Letting one failure cancel
@@ -64,7 +67,7 @@ jobs:
             config: ${{ fromJSON(needs.discover.outputs.configs) }}
     steps:
       - name: Install Updatecli in the runner
-        uses: updatecli/updatecli-action@v3.12.0
+        uses: updatecli/updatecli-action@31fd7444d8787ff461dc389ce9e89eb71a187ee3 # v3.12.0
       - name: commit and push changes
         env:
           # updatecli's github release sources, autobumper-changelog.rb and gh
@@ -72,9 +75,10 @@ jobs:
           # workflow's own token does not start `pull_request` runs.
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
           # git pushes the bump branch with the workflow's own token, which has
-          # contents: write on this repository (declared above). No ruleset
+          # contents: write on this repository (declared on this job). No ruleset
           # applies to branches other than main.
           REPO_TOKEN: ${{ github.token }}
+          MATRIX_CONFIG: ${{ matrix.config }}
         run: |
           set -ex
           # The bump branch lives in kairos-io/hadron, not in a fork.
@@ -101,7 +105,7 @@ jobs:
           # request for a bump that already had one: #715 and #720 both carry
           # glib 2.86.2 to 2.90.1, #674 and #679 both carry openssh 10.5p1 to
           # 10.6p1 a day apart, and a human closed the loser each time.
-          branch="bumps-${{ matrix.config }}"
+          branch="bumps-${MATRIX_CONFIG}"
 
           # Branches of the old `bumps-<group>-<run sha>` naming are left over
           # in this repository. Nothing creates them any more, so deleting the
@@ -135,9 +139,9 @@ jobs:
           # pipeline reports tee's, and a manifest updatecli cannot even load
           # would pass.
           set -o pipefail
-          updatecli_log="${RUNNER_TEMP}/updatecli-${{ matrix.config }}.log"
+          updatecli_log="${RUNNER_TEMP}/updatecli-${MATRIX_CONFIG}.log"
           check_log="$PWD/.github/scripts/updatecli-check-log.sh"
-          updatecli apply --config updatecli.d/${{ matrix.config }}.yaml 2>&1 | tee "$updatecli_log"
+          updatecli apply --config updatecli.d/${MATRIX_CONFIG}.yaml 2>&1 | tee "$updatecli_log"
 
           # Most failures are an upstream git host answering 502 or 418, or
           # cutting a clone short, and a later try gets through. Retry up to
@@ -151,7 +155,7 @@ jobs:
             wait=$((attempt * 30))
             echo "updatecli reported a failure, retry ${attempt}/3 in ${wait} seconds"
             sleep "$wait"
-            updatecli apply --config updatecli.d/${{ matrix.config }}.yaml 2>&1 | tee "$updatecli_log"
+            updatecli apply --config updatecli.d/${MATRIX_CONFIG}.yaml 2>&1 | tee "$updatecli_log"
           done
 
           # A failure that survives the retry must not stop the bumps that
@@ -180,14 +184,14 @@ jobs:
           ./hack/refresh-source-checksums.sh --changed
 
           # For kernel-and-boot, regenerate kernel configs to match the new kernel version
-          if [ "${{ matrix.config }}" = "kernel-and-boot" ]; then
+          if [ "${MATRIX_CONFIG}" = "kernel-and-boot" ]; then
             make update-kernel-configs
           fi
 
           git add Dockerfile sources.yaml files/bash/patches.sha256
 
           # For kernel-and-boot, also stage the regenerated kernel config files
-          if [ "${{ matrix.config }}" = "kernel-and-boot" ]; then
+          if [ "${MATRIX_CONFIG}" = "kernel-and-boot" ]; then
             git add files/kernel/
           fi
           
@@ -211,7 +215,7 @@ jobs:
           # Commit and push changes
           git config user.name "ci-robbot"
           git config user.email "robot@c3os.io"
-          export UPDATECLI_MANIFEST="updatecli.d/${{ matrix.config }}.yaml"
+          export UPDATECLI_MANIFEST="updatecli.d/${MATRIX_CONFIG}.yaml"
           ruby .github/scripts/autobumper-changelog.rb
 
           git commit -s -F /tmp/commit_msg.txt
