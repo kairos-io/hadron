@@ -81,6 +81,7 @@ jobs:
           # The merge commit and both its parents: enough to diff the pull
           # request against the base it merges into.
           fetch-depth: 2
+          persist-credentials: false
       - name: Can the change reach the image?
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -121,7 +122,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    secrets: inherit
 
   # The static checks live in quick-checks.yml so the merge queue runs the
   # same list.
@@ -144,6 +144,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
@@ -197,6 +199,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
@@ -248,6 +252,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
@@ -352,6 +358,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
@@ -479,6 +487,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Set up Docker Buildx
@@ -578,6 +588,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render Dockerfile
         uses: ./.github/actions/render-dockerfile
       - name: Generate combined component versions report
@@ -620,6 +632,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # From 2026-10-19 the ubuntu-latest label is Ubuntu 26.04, whose runner
       # image ships docker 29 on the containerd image store. The archive this
       # job saves is read by go-containerregistry inside AuroraBoot, which
@@ -722,6 +736,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # From 2026-10-19 the ubuntu-latest label is Ubuntu 26.04, whose runner
       # image ships docker 29 on the containerd image store. The archive this
       # job saves is read by go-containerregistry inside AuroraBoot, which
@@ -795,6 +811,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # AuroraBoot resolves docker:<name> through the socket below, so this
       # daemon exports the image as well as holding it, and the export has to
       # be the legacy layout for the same reason the producer's save does.
@@ -837,6 +855,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # AuroraBoot resolves docker:<name> through the socket below, so this
       # daemon exports the image as well as holding it, and the export has to
       # be the legacy layout for the same reason the producer's save does.
@@ -898,6 +918,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # These workers cap at 100Mb/s, so a congested one turns even the Go
@@ -966,6 +987,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # These workers cap at 100Mb/s, so a congested one turns even the Go
@@ -1032,6 +1054,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Log in to ghcr.io (for :main baseline images)
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -1113,6 +1137,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: hack
+          persist-credentials: false
       - name: Report job timings
         env:
           GH_TOKEN: ${{ github.token }}

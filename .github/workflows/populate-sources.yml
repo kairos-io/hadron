@@ -38,7 +38,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   # Must match the `ARG SOURCES_REPO` default in the Dockerfile: that is
@@ -58,10 +57,15 @@ jobs:
   # version bumps trigger the matrix fanout.
   discover:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     outputs:
       pkgs: ${{ steps.list.outputs.pkgs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: list
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -178,6 +182,9 @@ jobs:
   populate:
     needs: discover
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     # Fork PRs don't have secrets.GITHUB_TOKEN with packages:write; skip
     # them here. When a fork bumps a version, the maintainer runs this
     # workflow via workflow_dispatch on a maintainer-owned branch first.
@@ -193,6 +200,8 @@ jobs:
         pkg: ${{ fromJSON(needs.discover.outputs.pkgs) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract metadata for ${{ matrix.pkg }}
         id: meta
