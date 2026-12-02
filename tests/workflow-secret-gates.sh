@@ -141,7 +141,7 @@ job_records() {
 				sub(/^      - /, "        ", line)
 			}
 
-			if (line ~ /^    if:[[:space:]]*\$\{\{[[:space:]]*false[[:space:]]*\}\}[[:space:]]*$/)
+			if (line ~ /^    if:[[:space:]]*(false|\$\{\{[[:space:]]*false[[:space:]]*\}\})[[:space:]]*$/)
 				disabled = 1
 			if (line ~ /QUAY_IO_(USERNAME|PASSWORD)/) {
 				cred = 1
@@ -183,7 +183,8 @@ pr_cache_write_env() {
 	' "$1" | tr '\t' ' ' | tr -s ' '
 }
 
-# A job switched off with `if: ${{ false }}` cannot reach the login, and
+# A job switched off with `if: false` (or `if: ${{ false }}`, which zizmor
+# flags as obfuscated) cannot reach the login, and
 # neither can anything downstream of it, because a skipped dependency skips its
 # dependents. Both are exempt, and both un-exempt themselves: when the pipeline
 # is switched back on the `false` goes away and every job in it is held to the
@@ -277,7 +278,7 @@ check_workflow() {
 
 		case "$unreachable" in
 		*" $job "*)
-			pass "$1 / $job is switched off with if: \${{ false }}, directly or through needs"
+			pass "$1 / $job is switched off with a constant false condition, directly or through needs"
 			continue
 			;;
 		esac
