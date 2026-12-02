@@ -70,8 +70,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,8 +118,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,8 +167,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,8 +217,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -302,8 +294,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -396,8 +386,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -451,8 +439,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -521,8 +507,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -574,8 +558,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -628,8 +610,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -683,8 +663,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -745,8 +723,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -813,8 +789,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -869,8 +843,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -929,8 +901,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -981,6 +951,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}-toolchain:${{ github.ref_name }}-amd64
           labels: ${{ steps.meta.outputs.labels }}
           target: toolchain
@@ -1027,8 +1001,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1078,6 +1050,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/arm64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}-toolchain:${{ github.ref_name }}-arm64
           labels: ${{ steps.meta.outputs.labels }}
           target: toolchain
@@ -1106,8 +1082,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -1128,6 +1102,21 @@ jobs:
           sources: |
             ghcr.io/${{ github.repository }}-toolchain:${{ github.ref_name }}-amd64
             ghcr.io/${{ github.repository }}-toolchain:${{ github.ref_name }}-arm64
+      # The attest job signs the index by this digest, never by tag.
+      - name: Save the index digest for the attest job
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}-toolchain
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          mkdir -p digests
+          printf '%s@%s\n' "$IMAGE" "$DIGEST" > "digests/${IMAGE##*/}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: digest-hadron-toolchain
+          path: digests/
+          if-no-files-found: error
+          retention-days: 1
       - uses: vlaurin/action-ghcr-prune@0cf7d39f88546edd31965acba78cdcb0be14d641 # v0.6.0
         with:
           container: "${{ github.event.repository.name }}-toolchain"
@@ -1149,8 +1138,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1195,6 +1182,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}-container:${{ github.ref_name }}-amd64
           labels: ${{ steps.meta.outputs.labels }}
           target: container
@@ -1239,8 +1230,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1284,6 +1273,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/arm64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}-container:${{ github.ref_name }}-arm64
           labels: ${{ steps.meta.outputs.labels }}
           target: container
@@ -1311,8 +1304,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -1333,6 +1324,21 @@ jobs:
           sources: |
             ghcr.io/${{ github.repository }}-container:${{ github.ref_name }}-amd64
             ghcr.io/${{ github.repository }}-container:${{ github.ref_name }}-arm64
+      # The attest job signs the index by this digest, never by tag.
+      - name: Save the index digest for the attest job
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}-container
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          mkdir -p digests
+          printf '%s@%s\n' "$IMAGE" "$DIGEST" > "digests/${IMAGE##*/}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: digest-hadron-container
+          path: digests/
+          if-no-files-found: error
+          retention-days: 1
       - uses: vlaurin/action-ghcr-prune@0cf7d39f88546edd31965acba78cdcb0be14d641 # v0.6.0
         with:
           container: "${{ github.event.repository.name }}-container"
@@ -1360,8 +1366,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1417,6 +1421,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}:${{ github.ref_name }}-amd64
           labels: ${{ steps.meta.outputs.labels }}
           target: default
@@ -1452,6 +1460,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}:${{ github.ref_name }}-amd64
           labels: ${{ steps.meta.outputs.labels }}
           target: default
@@ -1521,8 +1533,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1573,6 +1583,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/arm64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}:${{ github.ref_name }}-arm64
           labels: ${{ steps.meta.outputs.labels }}
           target: default
@@ -1618,8 +1632,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     strategy:
       matrix:
         kernel: [ "cloud", "default" ]
@@ -1644,6 +1656,21 @@ jobs:
           sources: |
             ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}:${{ github.ref_name }}-amd64
             ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}:${{ github.ref_name }}-arm64
+      # The attest job signs the index by this digest, never by tag.
+      - name: Save the index digest for the attest job
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          mkdir -p digests
+          printf '%s@%s\n' "$IMAGE" "$DIGEST" > "digests/${IMAGE##*/}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: digest-hadron${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}
+          path: digests/
+          if-no-files-found: error
+          retention-days: 1
       - uses: vlaurin/action-ghcr-prune@0cf7d39f88546edd31965acba78cdcb0be14d641 # v0.6.0
         with:
           container: "${{ github.event.repository.name }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}"
@@ -1671,8 +1698,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1723,6 +1748,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted:${{ github.ref_name }}-amd64
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: |
@@ -1792,8 +1821,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1844,6 +1871,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/arm64
           push: true
+          # The attest job reads the source images from this provenance.
+          provenance: mode=max
+          # Pinned so the SBOM changes only with a diff here.
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           tags: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted:${{ github.ref_name }}-arm64
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: |
@@ -1888,8 +1919,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     strategy:
       matrix:
         kernel: [ "cloud", "default" ]
@@ -1914,6 +1943,21 @@ jobs:
           sources: |
             ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted:${{ github.ref_name }}-amd64
             ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted:${{ github.ref_name }}-arm64
+      # The attest job signs the index by this digest, never by tag.
+      - name: Save the index digest for the attest job
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          mkdir -p digests
+          printf '%s@%s\n' "$IMAGE" "$DIGEST" > "digests/${IMAGE##*/}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: digest-hadron${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted
+          path: digests/
+          if-no-files-found: error
+          retention-days: 1
       - uses: vlaurin/action-ghcr-prune@0cf7d39f88546edd31965acba78cdcb0be14d641 # v0.6.0
         with:
           container: "${{ github.event.repository.name }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted"
@@ -1925,6 +1969,148 @@ jobs:
           prune-tags-regexes: |
             ^${{ github.ref_name }}-amd64$
             ^${{ github.ref_name }}-arm64$
+
+  # ============================================================================
+  # Signature, SBOM and provenance (kairos-io/kairos#215, items 1.6 and 2.2)
+  # ============================================================================
+  # The build and merge jobs above hold no OIDC token, so no build step can
+  # reach the signing identity. attest-prepare reads the BuildKit provenance
+  # of each released index and maps every hadron-sources image in it to its
+  # tarball in sources.yaml. attest then signs each index by digest and
+  # attests that provenance. Only attest has id-token. It builds no code and
+  # checks out only source-provenance.sh, which writes the predicate fields
+  # from its own run, because GitHub checks them against its token.
+  #
+  # Verify with:
+  #   cosign verify ghcr.io/kairos-io/hadron:<tag> \
+  #     --certificate-identity-regexp '^https://github.com/kairos-io/hadron/.github/workflows/build-multiarch-images.yml@' \
+  #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  #   gh attestation verify oci://ghcr.io/kairos-io/hadron:<tag> --owner kairos-io \
+  #     --signer-workflow kairos-io/hadron/.github/workflows/build-multiarch-images.yml
+  attest-prepare:
+    name: Prepare the provenance of each image
+    needs:
+      - toolchain
+      - container
+      - hadron-bios
+      - hadron-trusted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      images: ${{ steps.provenance.outputs.images }}
+    env:
+      # toolchain, container, 4 hadron-bios and 4 hadron-trusted indexes.
+      EXPECTED_IMAGES: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          sparse-checkout: |
+            sources.yaml
+            .github/scripts/source-provenance.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Collect the dependencies of each image
+        id: provenance
+        run: |
+          set -euo pipefail
+          mkdir -p deps
+          list='[]'
+          for f in digests/*; do
+            name=${f##*/}
+            ref=$(cat "$f")
+            image=${ref%@*}
+            digest=${ref#*@}
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::${name}: digest must be sha256:<64 hex>, got '${digest}'"
+              exit 1
+            fi
+            docker buildx imagetools inspect "$ref" --format '{{json .Provenance}}' > "provenance-${name}.json"
+            docker buildx imagetools inspect "$ref" --format '{{json .SBOM}}' > "sbom-${name}.json"
+            platforms=$(jq 'length' "provenance-${name}.json")
+            sboms=$(jq '[.[] | select(.SPDX)] | length' "sbom-${name}.json")
+            if [ "$sboms" -ne "$platforms" ]; then
+              echo "::error::${name}: ${sboms} SBOMs for ${platforms} platforms"
+              exit 1
+            fi
+            ./.github/scripts/source-provenance.sh deps sources.yaml "provenance-${name}.json" \
+              > "deps/${name}.json"
+            list=$(jq -c --arg n "$name" --arg i "$image" --arg d "$digest" \
+              '. + [{name: $n, image: $i, digest: $d}]' <<<"$list")
+          done
+          count=$(jq 'length' <<<"$list")
+          if [ "$count" -ne "$EXPECTED_IMAGES" ]; then
+            echo "::error::found ${count} image digests, want ${EXPECTED_IMAGES}"
+            exit 1
+          fi
+          echo "images=${list}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: provenance-deps
+          path: deps/
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    name: Sign and attest ${{ matrix.name }}
+    needs: attest-prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.attest-prepare.outputs.images) }}
+    permissions:
+      contents: read  # check out source-provenance.sh
+      id-token: write  # keyless cosign signature and attestation
+      attestations: write
+      artifact-metadata: write  # storage record for push-to-registry
+      packages: write  # push signature and attestation to ghcr.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          sparse-checkout: .github/scripts/source-provenance.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: provenance-deps
+          path: deps
+      # In this job, so ref, run attempt and runner match the token, re-runs included.
+      - name: Build the provenance predicate
+        env:
+          NAME: ${{ matrix.name }}
+        run: ./.github/scripts/source-provenance.sh predicate "deps/${NAME}.json" > "${RUNNER_TEMP}/predicate.json"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
+        with:
+          cosign-release: "v3.1.4"
+      - name: Sign the image with cosign
+        env:
+          COSIGN_YES: true
+          IMAGE: ${{ matrix.image }}
+          DIGEST: ${{ matrix.digest }}
+        run: cosign sign "$IMAGE@$DIGEST"
+      - name: Attest the provenance with the source tarballs
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ matrix.digest }}
+          predicate-type: https://slsa.dev/provenance/v1
+          predicate-path: ${{ runner.temp }}/predicate.json
+          push-to-registry: true
 
   # ============================================================================
   # RISC-V 64-bit pipeline
@@ -1951,8 +2137,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2004,8 +2188,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2058,8 +2240,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2113,8 +2293,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2172,8 +2350,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2229,8 +2405,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2285,8 +2459,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2341,8 +2513,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2409,8 +2579,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2510,8 +2678,6 @@ jobs:
     permissions:
       packages: write
       contents: read
-      attestations: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2757,7 +2923,7 @@ jobs:
     name: Tell Slack the release build failed
     runs-on: ubuntu-latest
     if: failure() && startsWith(github.ref, 'refs/tags/v')
-    needs: [populate-sources, stage0-amd64, stage1-amd64, rsync-amd64, cmake-amd64, kernel-amd64, systemd-amd64, python-amd64, stage0-arm64, stage1-arm64, rsync-arm64, cmake-arm64, kernel-arm64, systemd-arm64, python-arm64, toolchain-amd64, toolchain-arm64, toolchain, container-amd64, container-arm64, container, hadron-bios-amd64, hadron-bios-arm64, hadron-bios, hadron-trusted-amd64, hadron-trusted-arm64, hadron-trusted, stage0-riscv64, stage1-riscv64, rsync-riscv64, cmake-riscv64, kernel-riscv64, systemd-riscv64, python-riscv64, toolchain-riscv64, container-riscv64, hadron-bios-riscv64, size-history, release-notes]
+    needs: [populate-sources, stage0-amd64, stage1-amd64, rsync-amd64, cmake-amd64, kernel-amd64, systemd-amd64, python-amd64, stage0-arm64, stage1-arm64, rsync-arm64, cmake-arm64, kernel-arm64, systemd-arm64, python-arm64, toolchain-amd64, toolchain-arm64, toolchain, container-amd64, container-arm64, container, hadron-bios-amd64, hadron-bios-arm64, hadron-bios, hadron-trusted-amd64, hadron-trusted-arm64, hadron-trusted, stage0-riscv64, stage1-riscv64, rsync-riscv64, cmake-riscv64, kernel-riscv64, systemd-riscv64, python-riscv64, toolchain-riscv64, container-riscv64, hadron-bios-riscv64, attest-prepare, attest, size-history, release-notes]
     permissions:
       contents: read
     steps:

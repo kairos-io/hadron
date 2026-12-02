@@ -268,6 +268,10 @@ test-module-signing: ## Verify the module signing key selection and the kernel a
 test-cache-tag-cleanup: ## Verify the PR cache cleanup never deletes a manifest a kept tag shares
 	@bash ./.github/scripts/delete-cache-tags_test.sh
 
+.PHONY: test-source-provenance
+test-source-provenance: ## Verify the release provenance lists every source tarball the build pulled
+	@sh ./tests/source-provenance_test.sh
+
 ## Component manifests for the working tree, written to gen/components/.
 ## The build does NOT need this: the Dockerfile's components-manifest stage
 ## generates the same files inside the build, so `docker build .` works on a
