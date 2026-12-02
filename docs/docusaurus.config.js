@@ -19,6 +19,10 @@ const config = {
     locales: ['en'],
   },
 
+  // Design tokens and fonts are plain files in static/css, shared with the hand-authored
+  // /components/ page so both pages use the same source.
+  stylesheets: ['/css/hadron-fonts.css', '/css/hadron-tokens.css'],
+
   presets: [
     [
       'classic',
@@ -33,6 +37,11 @@ const config = {
   ],
 
   themeConfig: {
+    // First visit follows the system light/dark setting; the header icon overrides it.
+    colorMode: {
+      defaultMode: 'light',
+      respectPrefersColorScheme: true,
+    },
     image: 'images/hadron-logo.svg',
     navbar: {
       title: 'Hadron Linux',

@@ -1,6 +1,7 @@
 import React from 'react';
 import Head from '@docusaurus/Head';
-import { initLandingEffects } from '../lib/landingEffects';
+import Layout from '@theme/Layout';
+import SiteHeader from '../components/SiteHeader';
 import '../css/landing.css';
 
 const softwareApplicationLdJson = {
@@ -39,219 +40,134 @@ const softwareApplicationLdJson = {
   ],
 };
 
-export default function Home() {
-  React.useEffect(() => initLandingEffects(), []);
+const SOURCE = 'https://github.com/kairos-io/hadron';
+const TALK = 'https://youtu.be/Y4ciLByxduA';
+const TALK_TITLE = 'What Image-Based Systems Taught Us About Linux Distributions';
 
+function Themed({ name, alt, height }) {
   return (
     <>
+      <img className="logo-light" src={`/images/${name}-light.svg`} alt={alt} height={height} />
+      <img className="logo-dark" src={`/images/${name}-dark.svg`} alt="" aria-hidden="true" height={height} />
+    </>
+  );
+}
+
+export default function Home() {
+  return (
+    <Layout wrapperClassName="landing-wrapper">
       <Head>
         <title>Hadron Linux</title>
         <meta name="description" content="The foundation for image-based systems." />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap"
-          rel="stylesheet"
-        />
         <script type="application/ld+json">{JSON.stringify(softwareApplicationLdJson)}</script>
       </Head>
 
-      <div id="landing-container">
-        <div className="blob one" aria-hidden="true" />
-        <div className="blob two" aria-hidden="true" />
+      <div id="landing-container" data-variant="hadron">
+        <SiteHeader />
 
-        <canvas id="particle-canvas" aria-hidden="true" />
-
-        <main id="main" className="snap-container">
-          <section id="page-hero" className="snap-page hero" role="banner" aria-label="Hadron hero">
+        <div id="main">
+          <section className="lp-hero" aria-label="Hadron">
+            <div className="hero-tiles" aria-hidden="true">
+              <img src="/images/hero-tiles.svg" alt="" />
+            </div>
             <div className="hero-inner">
-              <div className="hero-left">
-                <div className="eyebrow">
-                  <img src="/images/hadron-logo.svg" alt="Hadron logo" width="24" height="24" />
-                </div>
-                <h1>The foundation for image-based systems.</h1>
-                <p className="lead">
-                  Hadron is a minimal, upstream-aligned Linux distribution built from scratch with musl,
-                  systemd, vanilla kernels and no package manager - designed for predictable cloud and edge
-                  environments.
-                </p>
-                <p className="lead">
-                  Topped with{' '}
-                  <a href="https://kairos.io" target="_blank" rel="noopener noreferrer">
-                    Kairos
-                  </a>
-                  , it becomes immutable and has powerful lifecycle management. It's the foundation for
-                  image-based systems.
-                </p>
-                <p>
-                  Engineered by the Kairos team at{' '}
-                  <a href="https://spectrocloud.com" target="_blank" rel="noopener noreferrer">
-                    Spectro Cloud
-                  </a>
-                  .
-                </p>
-
-                <div className="ctas" role="navigation" aria-label="Primary">
-                  <a
-                    href="https://kairos.io/quickstart/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn primary"
-                    id="btn-start"
-                  >
-                    Quick Start
-                  </a>
-                  <a
-                    href="https://github.com/kairos-io/hadron"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn secondary"
-                    id="btn-github"
-                  >
-                    Source Code
-                  </a>
-                  <a href="/components/" className="btn secondary" id="btn-components">
-                    Component Versions
-                  </a>
-                </div>
+              <h1>The foundation for image-based systems.</h1>
+              <p className="lead">
+                A minimal, upstream-aligned Linux built from scratch with musl, systemd and vanilla kernels. No
+                package manager. Designed for predictable cloud and edge environments.
+              </p>
+              <div className="ctas">
+                <a className="btn primary" href={SOURCE}>Sources</a>
+                <a className="btn secondary" href="/components/">Components</a>
               </div>
-
-              <aside className="showcase" aria-label="Hadron features">
-                <div className="showcase-inner">
-                  <ul className="feature-list">
-                    <li className="feature">
-                      <div className="dot" aria-hidden="true">
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="20"
-                          height="20"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M16.5 9.4l-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                          <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                          <line x1="12" y1="22.08" x2="12" y2="12" />
-                        </svg>
-                      </div>
-                      <div>
-                        <strong>Core Components</strong>
-                        <div className="muted">
-                          musl, systemd, vanilla kernels.{' '}
-                          <a href="/components/" className="feature-link">
-                            See versions →
-                          </a>
-                        </div>
-                      </div>
-                    </li>
-
-                    <li className="feature">
-                      <div className="dot" aria-hidden="true">
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="20"
-                          height="20"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M12 19V5M5 12l7-7 7 7" />
-                        </svg>
-                      </div>
-                      <div>
-                        <strong>Upstream First</strong>
-                        <div className="muted">Minimal changes. Maximum compatibility.</div>
-                      </div>
-                    </li>
-
-                    <li className="feature">
-                      <div className="dot" aria-hidden="true">
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="20"
-                          height="20"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                        </svg>
-                      </div>
-                      <div>
-                        <strong>Independent</strong>
-                        <div className="muted">Built from scratch. No package manager.</div>
-                      </div>
-                    </li>
-
-                    <li className="feature feature-kairos">
-                      <div className="dot dot-kairos" aria-hidden="true">
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="20"
-                          height="20"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <polyline points="3 4 9 4 9 10" />
-                          <polyline points="21 20 15 20 15 14" />
-                          <path d="M21 4l-3.5 3.5A8 8 0 0 0 4 12" />
-                          <path d="M3 20l3.5-3.5A8 8 0 0 0 20 12" />
-                        </svg>
-                      </div>
-                      <div>
-                        <div className="feature-title-row">
-                          <strong>Seamless Updates</strong>
-                          <span className="badge-kairos">with Kairos</span>
-                        </div>
-                        <div className="muted">A/B upgrade capabilities for zero-downtime operations</div>
-                      </div>
-                    </li>
-
-                    <li className="feature feature-kairos">
-                      <div className="dot dot-kairos" aria-hidden="true">
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="20"
-                          height="20"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M7 18h9a4 4 0 0 0 0-8 5 5 0 0 0-9.7-1.6A3.5 3.5 0 0 0 7 18z" />
-                          <rect x="3" y="14.5" width="4" height="4" rx="1" />
-                          <rect x="17" y="6" width="4" height="4" rx="1" />
-                        </svg>
-                      </div>
-                      <div>
-                        <div className="feature-title-row">
-                          <strong>Edge &amp; Cloud Ready</strong>
-                          <span className="badge-kairos">with Kairos</span>
-                        </div>
-                        <div className="muted">Optimized for both cloud workloads and edge deployments</div>
-                      </div>
-                    </li>
-                  </ul>
-                </div>
-              </aside>
             </div>
           </section>
-        </main>
+
+          <section className="section">
+            <h2 className="section-title">Small on purpose.</h2>
+            <div className="cards">
+              <div className="lp-card">
+                <div className="lp-card-head"><span className="tile tile-sky" aria-hidden="true" /><h3>Upstream first</h3></div>
+                <p>Minimal changes, maximum compatibility with upstream projects.</p>
+                <a className="text-link" href={TALK}>Watch the talk →</a>
+              </div>
+              <div className="lp-card">
+                <div className="lp-card-head"><span className="tile tile-blue" aria-hidden="true" /><h3>Built from scratch</h3></div>
+                <p>Independent. No package manager, so nothing drifts after build.</p>
+                <a className="text-link" href={SOURCE}>See the sources →</a>
+              </div>
+              <div className="lp-card">
+                <div className="lp-card-head"><span className="tile tile-deep" aria-hidden="true" /><h3>Core components</h3></div>
+                <p>musl, systemd and vanilla kernels, versioned together.</p>
+                <a className="text-link" href="/components/">See all component versions →</a>
+              </div>
+            </div>
+          </section>
+
+          <section className="section pair">
+            <div className="panel panel-kairos" data-theme="dark">
+              <img src="/images/kairos-dark.svg" alt="Kairos" height="28" />
+              <h3>Hadron is designed by the team behind Kairos.</h3>
+              <p>
+                Kairos is an open source Linux framework that manages the full lifecycle of your machines, from
+                installation to upgrades and recovery. It is a Cloud Native Computing Foundation Sandbox Project.
+              </p>
+              <a className="btn primary" href="https://kairos.io">Explore kairos.io →</a>
+            </div>
+            <div className="panel panel-sengu">
+              <Themed name="sengu" alt="Sengu" height={52} />
+              <span className="sengu-tag">Brand new · public preview</span>
+              <h3>Linux for people who have other hobbies.</h3>
+              <p>
+                An opinionated OS built on Hadron, ready to use on your workstation or server. No package manager to
+                look after. Sengu is just getting started, so this is a great moment to try it and help shape it.
+              </p>
+              <a className="btn sengu" href="https://sengu.io">Visit sengu.io →</a>
+            </div>
+          </section>
+
+          <section className="section talk">
+            <div className="talk-copy">
+              <span className="mono-label">FOSDEM</span>
+              <h2>{TALK_TITLE}</h2>
+              <a className="text-link" href={TALK}>Watch on YouTube →</a>
+            </div>
+            <a className="talk-thumb" href={TALK} aria-label={`Watch the talk: ${TALK_TITLE}`}>
+              <img src="/images/fosdem-talk.jpg" alt="" loading="lazy" />
+              <svg aria-hidden="true" width="72" height="72" viewBox="0 0 72 72">
+                <circle cx="36" cy="36" r="36" className="play-bg" />
+                <polygon points="28,21 53,36 28,51" className="play-fg" />
+              </svg>
+            </a>
+          </section>
+
+          <section className="section">
+            <div className="about">
+              <div className="about-logo"><Themed name="hadron-by-spectro" alt="Hadron by Spectro Cloud" height={200} /></div>
+              <div className="about-copy">
+                <h2>About Spectro Cloud</h2>
+                <p>
+                  Spectro Cloud helps platform teams and cloud providers modernize and manage infrastructure for the
+                  AI era without adding more tools or operational complexity.
+                </p>
+                <a className="text-link" href="https://spectrocloud.io">Visit spectrocloud.io →</a>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer className="site-footer" data-theme="dark">
+          <div className="footer-left">
+            <img src="/images/hadron-by-kairos-dark.svg" alt="Hadron by Kairos" height="64" />
+            <span>Engineered by the Kairos team · ships with every Kairos release</span>
+          </div>
+          <div className="footer-links">
+            <a href={SOURCE}>GitHub</a>
+            <a href="https://kairos.io/docs/">Docs</a>
+            <a href="https://kairos.io">kairos.io</a>
+          </div>
+        </footer>
       </div>
-    </>
+    </Layout>
   );
 }
