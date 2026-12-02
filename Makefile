@@ -204,6 +204,10 @@ test-workflow-gates: ## Verify every pull_request job that logs into quay exclud
 	@./tests/workflow-secret-gates.sh
 	@sh ./tests/workflow-secret-gates_test.sh
 
+.PHONY: test-rulesets
+test-rulesets: ## Verify the ruleset files require code owner review and a fresh approval after each push
+	@./tests/rulesets.sh
+
 .PHONY: test-image-inputs
 test-image-inputs: ## Verify the path gate's skip list against the Dockerfile and PR_multiarch.yml
 	@sh ./tests/image-inputs_test.sh

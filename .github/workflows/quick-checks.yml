@@ -40,6 +40,8 @@ jobs:
         run: make test-source-probe
       - name: Verify the quay login gates exclude forks and dependabot
         run: make test-workflow-gates
+      - name: Verify the ruleset files require code owner review
+        run: make test-rulesets
       - name: Verify the sources.yaml checksum refresher
         run: make test-source-checksums
       - name: Verify the autobumper's pull request decision
