@@ -740,14 +740,14 @@ packages:
 
   openssl-fips:
     version_arg: OPENSSL_FIPS_VERSION
-    sha256: a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539
+    sha256: 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
     urls:
       - https://www.openssl.org/source/openssl-${version}.tar.gz
     filename: openssl-fips.tar.gz
 
   pam:
     version_arg: PAM_VERSION
-    sha256: 2ce4765fd49df6693771ef2941f81e33d8ee14b94a81a5c7b369aa3b137b85a5
+    sha256: c343f85891c6fbdd039599612a63144a4c6ebc1b74cad7cfd1e49315d67c0ab2
     urls:
       - https://github.com/linux-pam/linux-pam/releases/download/v${version}/Linux-PAM-${version}.tar.xz
     filename: pam.tar.xz
