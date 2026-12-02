@@ -11,6 +11,7 @@ source of truth; this page and the chart are regenerated from it by
 
 | date | sha | hadron | hadron-cloud | hadron-trusted | hadron-cloud-trusted |
 |---|---|--:|--:|--:|--:|
+| 2026-12-02 | [`c87275a0c7cb`](https://github.com/kairos-io/hadron/commit/c87275a0c7cbfc5a511b4512480f9964623e8f1a) | 223MB (+114B) | 117MB (+212B) | 193MB (+111B) | 87MB (+208B) |
 | 2026-12-02 | [`d4e87df6cb8d`](https://github.com/kairos-io/hadron/commit/d4e87df6cb8dfc71f8c2a4f4d6305a0b9f699191) | 223MB (+0B) | 117MB (-1B) | 193MB (+1B) | 87MB (+0B) |
 | 2026-12-02 | [`61e1377c4327`](https://github.com/kairos-io/hadron/commit/61e1377c432734dacf641a79d9141807a485f549) | 223MB (+0B) | 117MB (+0B) | 193MB (-1B) | 87MB (+1B) |
 | 2026-12-01 | [`4c3478903784`](https://github.com/kairos-io/hadron/commit/4c3478903784f94701d7e64c917992e0b675335e) | 223MB (+0B) | 117MB (+0B) | 193MB (+1B) | 87MB (-1B) |
@@ -30,5 +31,4 @@ source of truth; this page and the chart are regenerated from it by
 | 2026-11-23 | [`09cbc2994ec1`](https://github.com/kairos-io/hadron/commit/09cbc2994ec1b2f9bd8830f1749c360ca7c4985f) | 221MB (+18KB) | 117MB (+18KB) | 191MB (-694B) | 87MB (+70B) |
 | 2026-11-21 | [`de1146a72636`](https://github.com/kairos-io/hadron/commit/de1146a72636cb4866ff83f45d2eb35ec9797d40) [`v0.6.7`](https://github.com/kairos-io/hadron/releases/tag/v0.6.7) | 221MB (+4.9KB) | 117MB (+59B) | 191MB (+5.0KB) | 87MB (+133B) |
 | 2026-11-20 | [`5c9c251c62d9`](https://github.com/kairos-io/hadron/commit/5c9c251c62d9ef4c7ec935a3189a8034de3904a9) | 221MB (+0B) | 117MB (+0B) | 191MB (+0B) | 87MB (+0B) |
-| 2026-11-20 | [`2a23c6cea4d7`](https://github.com/kairos-io/hadron/commit/2a23c6cea4d77611c6f0adbbdc14945f5285551f) | 221MB (-3.5KB) | 117MB (+23B) | 191MB (-3.5KB) | 87MB (+23B) |
 
