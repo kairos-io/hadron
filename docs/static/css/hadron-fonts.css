@@ -1,0 +1,5 @@
+@font-face{font-family:'Urbanist';font-weight:300 700;font-display:swap;src:url(/fonts/Urbanist-latin.woff2) format('woff2')}
+@font-face{font-family:'Martian Mono';font-weight:400 500;font-display:swap;src:url(/fonts/MartianMono-latin.woff2) format('woff2')}
+/* Inter is only used on the Sengu card, to match Sengu's own brand. */
+@font-face{font-family:'Sengu Inter';font-weight:400;font-display:swap;src:url(/fonts/Inter-Regular.ttf) format('truetype')}
+@font-face{font-family:'Sengu Inter';font-weight:600;font-display:swap;src:url(/fonts/Inter-SemiBold.ttf) format('truetype')}
