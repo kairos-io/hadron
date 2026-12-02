@@ -928,7 +928,7 @@ packages:
   # complete the TLS handshake.
   unifont:
     version_arg: UNIFONT_VERSION
-    sha256: 2989e0211030d8219fd931aba599fc95c86bc327ce1423848ef949783b208257
+    sha256: 3d73068bacf35522cd5f6d13bdc7491f933e320a7c04662162b61b05700085aa
     urls:
       - https://unifoundry.com/pub/unifont/unifont-${version}/font-builds/unifont-${version}.bdf.gz
       - http://unifoundry.com/pub/unifont/unifont-${version}/font-builds/unifont-${version}.bdf.gz
