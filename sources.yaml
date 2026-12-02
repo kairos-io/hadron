@@ -712,7 +712,7 @@ packages:
 
   open-vm-tools:
     version_arg: OPENVM_TOOLS_VERSION
-    sha256: 2fed62074256ff5031609722f666b17921742a98dbec73f1b11121a301d6315b
+    sha256: ef76663e811f92c5b9dd18f3bc2a7a87f9fa3e7c1285101142a02dba9f9ce27d
     urls:
       - https://github.com/vmware/open-vm-tools/archive/stable-${version}.tar.gz
     filename: open-vm-tools.tar.gz
@@ -821,7 +821,7 @@ packages:
 
   qemu:
     version_arg: QEMU_AGENT_VERSION
-    sha256: 5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22
+    sha256: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
     urls:
       - https://download.qemu.org/qemu-${version}.tar.xz
     filename: qemu.tar.xz
