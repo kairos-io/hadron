@@ -8,18 +8,20 @@ name: Release
 # patch. This job creates the tag and release, then starts "Build main and release
 # images" on it, which builds the images and adds the component list to the release notes.
 #
-# The commit is the newest one whose main build passed. It uses
-# only the workflow's GITHUB_TOKEN. The tag is created with the releases
-# API, which GitHub accepts even when the commit's workflow files differ
-# from main (a git push of the tag is refused). A tag made with that token
+# The commit is the newest one whose main build passed and whose
+# .github/workflows matches main (.github/scripts/release-commit.sh). It
+# uses only the workflow's GITHUB_TOKEN, and GitHub refuses that token a
+# tag on a commit whose workflow files differ from main, through the
+# releases API as well as with a git push. A tag made with that token
 # starts no workflow, but GitHub does let the token start one with
 # workflow_dispatch, so the build is started explicitly.
 #
 # It posts to Slack (the SLACK_RELEASE_WEBHOOK secret) when it starts a
-# release and when it skips because main has no green build. The post
-# carries `text` and `url`: the release link when a release starts, this
-# run otherwise. With no secret set, or on a dry run, the message is only
-# printed as a warning, and a failed post never fails the run.
+# release and when it skips because main has no green build it can tag.
+# The post carries `text` and `url`: the release link when a release
+# starts, this run otherwise. With no secret set, or on a dry run, the
+# message is only printed as a warning, and a failed post never fails the
+# run.
 on:
   schedule:
     # 04:00 UTC on Monday and Thursday.
@@ -89,15 +91,22 @@ jobs:
 
           # Release the newest main commit whose image build passed, not
           # just HEAD, so a red main never gets tagged. A red newest build
-          # does not block the release: the newest green one is used.
-          sha=$(gh run list --repo "${GITHUB_REPOSITORY}" \
+          # does not block the release: the newest green one is used. It
+          # must have the same workflow files as main, or GitHub refuses
+          # this token the tag (HTTP 403).
+          green=$(gh run list --repo "${GITHUB_REPOSITORY}" \
             --workflow build-multiarch-images.yml --branch main --event push \
-            --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
-          if [ -z "${sha}" ]; then
+            --status success --limit 30 --json headSha --jq '.[].headSha')
+          if [ -z "${green}" ]; then
             notify "Hadron release skipped: no green main build found."
             exit 0
           fi
-          echo "Newest green main commit: ${sha}"
+          sha=$(.github/scripts/release-commit.sh origin/main <<< "${green}")
+          if [ -z "${sha}" ]; then
+            notify "Hadron release skipped: no green main build since the last workflow change."
+            exit 0
+          fi
+          echo "Newest green main commit with main's workflows: ${sha}"
 
           if git merge-base --is-ancestor "${sha}" "${last}"; then
             echo "No changes since ${last}, skipping"
@@ -123,8 +132,7 @@ jobs:
           fi
 
           # The tag is made through the releases API on exactly the green
-          # commit. Unlike a git push of the tag, this is not refused when
-          # the commit's workflow files differ from main.
+          # commit.
           gh release create "${next}" --repo "${GITHUB_REPOSITORY}" --target "${sha}" \
             --title "${next}" --generate-notes
           gh workflow run build-multiarch-images.yml --repo "${GITHUB_REPOSITORY}" --ref "${next}"
