@@ -115,12 +115,12 @@ checks a module signature. Upstream removed both date checks in 2013 (commit
 with a certificate that later expires keeps loading its own modules. An expired
 release key therefore breaks nothing on a running system.
 
-One date check is left. If a signature records the time it was made, the kernel
-rejects it when that time falls outside the validity of the certificate. The
-kernel's own `scripts/sign-file` never records a signing time, so this does not
-apply to modules signed by the build. A module signed after the key expired
-with another tool that records the time, such as a plain `openssl cms -sign`,
-does not load.
+A module signature must not carry signed attributes, and the signing time is
+one of them. The kernel rejects such a signature before it looks at any date,
+even when the certificate is valid. The kernel's own `scripts/sign-file` adds
+no attributes. To sign a module by hand, use `openssl cms -sign -noattr`; a
+plain `openssl cms -sign` signature does not load. A module signed this way
+with an expired key still loads.
 
 The five years in the certificate are a reminder, not a limit. A key that is
 used for a long time is a key that has had a long time to leak, and anyone
