@@ -110,10 +110,17 @@ gh secret set MODULE_SIGNING_KEY --env module-signing --repo kairos-io/hadron \
 ## Key lifetime
 
 The kernel does not look at the validity dates of the certificate when it
-checks a module signature. Upstream removed both date checks in 2016 (commit
+checks a module signature. Upstream removed both date checks in 2013 (commit
 124df926090b, "X.509: Remove certificate date checks"), so that a kernel signed
 with a certificate that later expires keeps loading its own modules. An expired
 release key therefore breaks nothing on a running system.
+
+One date check is left. If a signature records the time it was made, the kernel
+rejects it when that time falls outside the validity of the certificate. The
+kernel's own `scripts/sign-file` never records a signing time, so this does not
+apply to modules signed by the build. A module signed after the key expired
+with another tool that records the time, such as a plain `openssl cms -sign`,
+does not load.
 
 The five years in the certificate are a reminder, not a limit. A key that is
 used for a long time is a key that has had a long time to leak, and anyone
