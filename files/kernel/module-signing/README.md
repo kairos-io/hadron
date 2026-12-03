@@ -80,14 +80,15 @@ name. Use it with a name of your own:
 ```
 sed 's/^CN = .*/CN = Hadron kernel module signing key/' \
   files/kernel/module-signing/x509.genkey > release.genkey
-openssl req -new -nodes -utf8 -sha512 -days 36500 -batch -x509 \
+openssl req -new -nodes -utf8 -sha512 -days 1825 -batch -x509 \
   -config release.genkey -outform PEM \
   -out module-signing-key.pem -keyout module-signing-key.pem
 sh files/kernel/module-signing/module-signing-key.sh check module-signing-key.pem
 ```
 
 The key is RSA 4096, as `CONFIG_MODULE_SIG_KEY_TYPE_RSA` in the configs says,
-and must not be encrypted. Keep a copy somewhere safe: modules built outside
+and must not be encrypted. The certificate is valid for five years, which is
+when the key is due to be replaced, see "Key lifetime" below. Keep a copy somewhere safe: modules built outside
 this repository against a released kernel, for example in a system extension,
 need a key the kernel trusts, and this is the one its builtin keyring holds.
 
@@ -105,6 +106,54 @@ gh api -X POST repos/kairos-io/hadron/environments/module-signing/deployment-bra
 gh secret set MODULE_SIGNING_KEY --env module-signing --repo kairos-io/hadron \
   < module-signing-key.pem
 ```
+
+## Key lifetime
+
+The kernel does not look at the validity dates of the certificate when it
+checks a module signature. Upstream removed both date checks in 2016 (commit
+124df926090b, "X.509: Remove certificate date checks"), so that a kernel signed
+with a certificate that later expires keeps loading its own modules. An expired
+release key therefore breaks nothing on a running system.
+
+The five years in the certificate are a reminder, not a limit. A key that is
+used for a long time is a key that has had a long time to leak, and anyone
+holding it can sign a module that every Hadron kernel built with it loads.
+Replace the release key when the certificate expires, and at once if the key
+may have leaked.
+
+## Replacing the release key
+
+A kernel only trusts the certificate built into it, so the new key applies to
+kernels built after the change. Kernels already released keep trusting the old
+key, and nothing can revoke it on them.
+
+1. Make a new key as in "Making the release key".
+2. Replace the secret:
+   ```
+   gh secret set MODULE_SIGNING_KEY --env module-signing --repo kairos-io/hadron \
+     < module-signing-key.pem
+   ```
+3. Let `main` build. The fingerprint changes, so the kernels are compiled
+   again, and `check-module-signer.sh` confirms the images trust the new key.
+4. Hand the new key to whoever builds modules outside this repository, for
+   example system extensions. Modules for a kernel released before the change
+   still need the old key, and modules for a newer kernel need the new one.
+   Keep the old key for as long as those older releases are supported, then
+   delete it.
+5. If the old key leaked, say so in the release notes of the first release with
+   the new key, and tell users to upgrade: an older kernel still loads modules
+   signed with the leaked key.
+
+## Post-quantum signatures
+
+RSA 4096 is not safe against a large quantum computer. The kernel Hadron ships
+(7.3) can verify ML-DSA module signatures: the configs list
+`CONFIG_MODULE_SIG_KEY_TYPE_MLDSA_44`, `_65` and `_87` next to RSA, and the
+OpenSSL Hadron builds (3.6) can make ML-DSA keys. Moving to ML-DSA means
+changing the key type in every config that signs modules, making a new CI key
+and release key of that type, and updating `x509.genkey` and the default of
+`MODULE_SIGNING_CERT_FPR`. Modules built outside this repository would need
+signing tools that understand ML-DSA too. This has not been tried yet.
 
 ## Changing a key
 
