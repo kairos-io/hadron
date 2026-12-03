@@ -88,12 +88,15 @@ sources:
       - trimprefix: v
 
   libaio:
-    kind: gittag
+    # Read the tags with ls-remote. Cloning pagure.io/libaio from the CI
+    # runners ends in "unexpected EOF", and so does the lsremote option of
+    # gittag, which reads them over go-git's own HTTP client.
+    kind: shell
     spec:
-      url: https://pagure.io/libaio.git
-      versionfilter:
-        kind: regex
-        pattern: '^libaio-0\.3\.[0-9]+$'
+      command: |
+        git ls-remote --refs --tags https://pagure.io/libaio.git \
+        | awk -F/ '{print $NF}' | grep -E '^libaio-0\.3\.[0-9]+$' \
+        | sort -V | tail -n 1 | grep .
     transformers:
       - trimprefix: libaio-
       - sort:
