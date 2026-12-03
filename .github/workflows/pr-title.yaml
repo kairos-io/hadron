@@ -54,6 +54,9 @@ jobs:
       - name: Test the release version script
         if: github.event_name == 'pull_request'
         run: .github/scripts/next-release_test.sh
+      - name: Test the release commit picker
+        if: github.event_name == 'pull_request'
+        run: .github/scripts/release-commit_test.sh
       - name: Test the commit check script
         if: github.event_name == 'pull_request'
         run: .github/scripts/pr-commit-check_test.sh
