@@ -81,7 +81,7 @@ packages:
 
   audit:
     version_arg: AUDIT_VERSION
-    sha256: 42876d195ee2ded19e5f72d7664096eee314928aa36ad346719ba5b25818fc84
+    sha256: b9bd1f374fb9c1413a0f2e8638d7dfb1e4287963ad60edacabcd5dc084248554
     urls:
       - https://github.com/linux-audit/audit-userspace/archive/refs/tags/v${version}.tar.gz
     filename: audit.tar.gz
