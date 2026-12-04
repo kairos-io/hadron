@@ -3272,12 +3272,10 @@ COPY --from=m4 /m4/ /
 COPY --from=perl /perl/ /
 COPY --from=pkgconfig /pkgconfig/ /
 COPY --from=sources-downloader /sources/downloads/audit.tar.gz /sources/
-COPY patches/0001-audit-syslog-plugin-include-unistd.patch /sources/
 RUN mkdir -p /audit
 WORKDIR /sources
 RUN tar -xf audit.tar.gz && mv audit-userspace-* audit
 WORKDIR /sources/audit
-RUN patch -p1 < /sources/0001-audit-syslog-plugin-include-unistd.patch
 RUN autoreconf -fi
 RUN ./configure ${COMMON_CONFIGURE_ARGS} \
     --prefix=/usr \

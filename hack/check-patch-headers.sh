@@ -100,7 +100,7 @@ for patch in $patches; do
 			NF && $0 !~ meta && $0 !~ fp { print; exit }')
 
 	if [ -z "$prose" ]; then
-		fail "$name has no header. Say what breaks without this patch, why it breaks on this target and not on the others, where the fix went upstream, and when this file can be deleted. patches/0001-audit-syslog-plugin-include-unistd.patch is the model."
+		fail "$name has no header. Say what breaks without this patch, why it breaks on this target and not on the others, where the fix went upstream, and when this file can be deleted. patches/0001-make-getopt-gcc15.patch is the model."
 	else
 		pass "$name"
 	fi
