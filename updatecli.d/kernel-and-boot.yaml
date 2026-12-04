@@ -108,11 +108,13 @@ sources:
         pattern: '*'
 
   unifont:
-    # No git repo; releases are directories named unifont-16.0.04/.
+    # No git repo; releases are directories named unifont-16.0.04/. Listed
+    # from the GNU mirror: unifoundry.com does not answer GitHub's runners,
+    # so the same listing there times out and fails the whole run.
     kind: shell
     spec:
       command: |
-        curl -fsSL --retry 3 https://unifoundry.com/pub/unifont/ \
+        curl -fsSL --retry 3 https://ftp.gnu.org/gnu/unifont/ \
         | grep -oE 'unifont-[0-9]+\.[0-9]+\.[0-9]+/' \
         | sed -e 's/^unifont-//' -e 's#/$##' | sort -V | tail -n 1 | grep .
     changelog:
