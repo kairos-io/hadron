@@ -44,7 +44,7 @@ ARG ACL_VERSION=2.4.0
 ARG APORTS_VERSION=3.24.3
 ARG ARGP_STANDALONE_VERSION=1.5.0
 ARG ATTR_VERSION=2.6.0
-ARG AUDIT_VERSION=4.2.1
+ARG AUDIT_VERSION=4.2.2
 ARG AUTOCONF_VERSION=2.73
 ARG AUTOMAKE_VERSION=1.20
 ARG BASH_VERSION=5.3
@@ -3272,12 +3272,10 @@ COPY --from=m4 /m4/ /
 COPY --from=perl /perl/ /
 COPY --from=pkgconfig /pkgconfig/ /
 COPY --from=sources-downloader /sources/downloads/audit.tar.gz /sources/
-COPY patches/0001-audit-syslog-plugin-include-unistd.patch /sources/
 RUN mkdir -p /audit
 WORKDIR /sources
 RUN tar -xf audit.tar.gz && mv audit-userspace-* audit
 WORKDIR /sources/audit
-RUN patch -p1 < /sources/0001-audit-syslog-plugin-include-unistd.patch
 RUN autoreconf -fi
 RUN ./configure ${COMMON_CONFIGURE_ARGS} \
     --prefix=/usr \
