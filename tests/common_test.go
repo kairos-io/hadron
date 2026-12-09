@@ -237,6 +237,7 @@ func assertSSHCrypto(vm testVM) {
 		Expect(lc).To(ContainSubstring("aes256-gcm@openssh.com"))
 		if fipsEnabled() {
 			Expect(lc).ToNot(ContainSubstring("chacha20-poly1305"), "FIPS image must not offer chacha20 (STIG drop-in must not override FIPS crypto)")
+			Expect(lc).ToNot(ContainSubstring("aes128"), "FIPS image must offer only AES-256 ciphers")
 			Expect(lc).ToNot(ContainSubstring("curve25519"), "FIPS image must not offer curve25519")
 			Expect(lc).To(ContainSubstring("kexalgorithms ecdh-sha2-nistp256"))
 			// Neither PQ hybrid is computed by the validated OpenSSL FIPS

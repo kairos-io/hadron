@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -107,6 +108,40 @@ func TestGatherAllLogsCollectsThePegSet(t *testing.T) {
 	} {
 		if !slices.Contains(fetched, want) {
 			t.Errorf("gatherAllLogs did not collect %s, got %v", want, fetched)
+		}
+	}
+}
+
+// TestFIPSSSHDDropinOffersOnlyAES256 pins the cipher list of the FIPS sshd
+// drop-in. It reads the file the image ships, so it runs in every CI job that
+// builds this package and needs no FIPS image or VM: the booted FIPS checks
+// in assertSSHCrypto do not run on pull requests. sshd keeps the first value
+// of a keyword, so exactly one Ciphers line must exist and it must list only
+// AES-256 ciphers (kairos-io/kairos#6306).
+func TestFIPSSSHDDropinOffersOnlyAES256(t *testing.T) {
+	raw, err := os.ReadFile("../files/ssh/sshd_config.d/02-hadron-fips.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var lines []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "Ciphers "); ok {
+			lines = append(lines, strings.TrimSpace(v))
+		}
+	}
+	if len(lines) != 1 {
+		t.Fatalf("want exactly one Ciphers line in the FIPS drop-in, got %d: %q", len(lines), lines)
+	}
+
+	got := strings.Split(lines[0], ",")
+	want := []string{"aes256-gcm@openssh.com", "aes256-ctr"}
+	if !slices.Equal(got, want) {
+		t.Errorf("FIPS drop-in ciphers = %q, want %q", got, want)
+	}
+	for _, c := range got {
+		if !strings.HasPrefix(c, "aes256-") {
+			t.Errorf("FIPS drop-in offers non AES-256 cipher %q", c)
 		}
 	}
 }
