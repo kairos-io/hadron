@@ -412,6 +412,21 @@ var _ = Describe("hadron container image structure", Label("image-structure"), f
 			"the drop-in AuthorizedKeysFile must win over the main sshd_config")
 	})
 
+	It("offers only AES-256 ciphers in a FIPS image's effective sshd config", Label("full-image"), func() {
+		skipUnlessFullImage()
+		// Only FIPS builds ship 02-hadron-fips.conf. Run this against a
+		// FIPS image (make build-hadron FIPS=fips) to check the cipher list
+		// sshd actually resolves, not just the drop-in file
+		// (kairos-io/kairos#6306).
+		if _, code := shInImage("test -f /etc/ssh/sshd_config.d/02-hadron-fips.conf"); code != 0 {
+			Skip("not a FIPS image: no 02-hadron-fips.conf")
+		}
+		out, code := shInImage("sshd -G | grep -i '^ciphers '")
+		Expect(code).To(Equal(0), out)
+		Expect(strings.ToLower(out)).To(Equal("ciphers aes256-gcm@openssh.com,aes256-ctr"),
+			"a FIPS image must offer only AES-256 ciphers")
+	})
+
 	It("ships no non-FIPS sshd drop-in (kairos-init owns hardening)", Label("full-image"), func() {
 		skipUnlessFullImage()
 		// The only sshd drop-in a hadron image ships is
