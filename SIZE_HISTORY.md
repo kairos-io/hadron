@@ -11,7 +11,8 @@ source of truth; this page and the chart are regenerated from it by
 
 | date | sha | hadron | hadron-cloud | hadron-trusted | hadron-cloud-trusted |
 |---|---|--:|--:|--:|--:|
-| 2026-12-09 | [`387a220a6215`](https://github.com/kairos-io/hadron/commit/387a220a621556ca896e906ee3e2878b03929241) | 223MB (+0B) | 117MB (+0B) | 193MB (+0B) | 87MB (+0B) |
+| 2026-12-10 | [`71f69488e19a`](https://github.com/kairos-io/hadron/commit/71f69488e19a195332cb63bcf4b23c9a1c35af73) | 223MB (+17KB) | 117MB (+17KB) | 193MB (+17KB) | 87MB (+17KB) |
+| 2026-12-09 | [`387a220a6215`](https://github.com/kairos-io/hadron/commit/387a220a621556ca896e906ee3e2878b03929241) [`v0.8.1`](https://github.com/kairos-io/hadron/releases/tag/v0.8.1) | 223MB (+0B) | 117MB (+0B) | 193MB (+0B) | 87MB (+0B) |
 | 2026-12-09 | [`9c227457d38e`](https://github.com/kairos-io/hadron/commit/9c227457d38eede81185f14ceac8a59bb4810cc3) | 223MB (-2.2KB) | 117MB (+7.4KB) | 193MB (-2.2KB) | 87MB (+7.4KB) |
 | 2026-12-09 | [`931b01816427`](https://github.com/kairos-io/hadron/commit/931b0181642702f1356b1a71373bdbe2ec9f5b11) | 223MB (+14B) | 117MB (+4.1KB) | 193MB (+16B) | 87MB (+4.1KB) |
 | 2026-12-09 | [`6865dddcd892`](https://github.com/kairos-io/hadron/commit/6865dddcd8928d75b1e371fd5acf7af07ee91e82) | 223MB (+0B) | 117MB (+0B) | 193MB (+0B) | 87MB (+0B) |
@@ -30,5 +31,4 @@ source of truth; this page and the chart are regenerated from it by
 | 2026-12-01 | [`0d1d68ac41b8`](https://github.com/kairos-io/hadron/commit/0d1d68ac41b8ddbf1f0424aa23b376f13004a998) | 223MB (+42KB) | 117MB (+7.3KB) | 193MB (+42KB) | 87MB (+7.3KB) |
 | 2026-11-30 | [`e76204362760`](https://github.com/kairos-io/hadron/commit/e76204362760498a56f60744efc16420327cbb81) | 223MB (+0B) | 117MB (-1B) | 193MB (+0B) | 87MB (-1B) |
 | 2026-11-30 | [`b99f5fa994f5`](https://github.com/kairos-io/hadron/commit/b99f5fa994f5a1c0ebc876e0053f12794a76efab) | 223MB (+0B) | 117MB (+0B) | 193MB (+1B) | 87MB (+0B) |
-| 2026-11-27 | [`65683858ba4e`](https://github.com/kairos-io/hadron/commit/65683858ba4edf85f85f227eb13ec2bc2b8f656b) [`v0.7.1`](https://github.com/kairos-io/hadron/releases/tag/v0.7.1) | 223MB (+0B) | 117MB (+0B) | 193MB (-1B) | 87MB (+1B) |
 
