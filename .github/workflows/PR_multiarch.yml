@@ -620,7 +620,7 @@ jobs:
       - name: Post sticky PR comment
         # Fork PRs only get a read-only token; never block the pipeline on it.
         continue-on-error: true
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: component-versions-report
           path: /tmp/component-comment.md
@@ -1090,7 +1090,7 @@ jobs:
         # Fork PRs only get a read-only token, so posting will fail there; the
         # step summary above is still written. Never block the pipeline on it.
         continue-on-error: true
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: image-size-report
           path: report.md
