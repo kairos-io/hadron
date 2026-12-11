@@ -12,13 +12,14 @@ name: Enable auto-merge
 # still waits for QA.
 #
 # The autobumper opens its PRs with a user token (PAT_TOKEN), not the
-# workflow's own token, which is why pull_request_target events fire for them.
-# pull_request_target is used so the job gets a token that can write whatever
-# the PR comes from. This is safe because the job never checks out or runs
-# anything from the PR.
+# workflow's own token, which is why pull_request events fire for them. The
+# bump branches live in this repository, not in a fork, so the job gets a
+# write token under plain pull_request. pull_request_target is not used,
+# zizmor rejects it, and the job never checks out or runs anything from the
+# PR anyway.
 
 on:
-  pull_request_target:
+  pull_request:
     branches:
       - main
     types:
