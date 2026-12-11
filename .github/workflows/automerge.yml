@@ -1,0 +1,48 @@
+name: Enable auto-merge
+
+# The updatecli bump PRs (autobumper.yml) get auto-merge switched on when they
+# open. They are opened as ci-robbot from a `bumps-<group>` branch, and the
+# job only runs for that pair: ci-robbot also opens other PRs (bot/ and
+# ci-doctor/ branches), and those are left alone, like every human and agent
+# PR. It does not bypass anything: the main ruleset still wants one approving
+# review (code owner) and the hadron-ci, qa-gate and conventional-title
+# checks, and the merge queue still does the merge. Auto-merge only means a
+# bump goes into the queue by itself once the review is in and the checks are
+# green. qa-gate stays red until the PR has the `QA: pass` label, so a bump
+# still waits for QA.
+#
+# The autobumper opens its PRs with a user token (PAT_TOKEN), not the
+# workflow's own token, which is why pull_request_target events fire for them.
+# pull_request_target is used so the job gets a token that can write whatever
+# the PR comes from. This is safe because the job never checks out or runs
+# anything from the PR.
+
+on:
+  pull_request_target:
+    branches:
+      - main
+    types:
+      - opened
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    name: Enable auto-merge
+    # Only the updatecli bumps. Drafts are not ready for review, so they wait
+    # until they are marked ready.
+    if: >-
+      github.event.pull_request.draft == false
+      && github.event.pull_request.user.login == 'ci-robbot'
+      && startsWith(github.event.pull_request.head.ref, 'bumps-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto "$PR_URL"
