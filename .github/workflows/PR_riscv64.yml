@@ -332,14 +332,98 @@ jobs:
             ARCH=riscv64
             BUILD_ARCH=riscv64
 
-  # kernel-artifacts holds everything the image stages and the toolchain take
-  # from the kernel. It also builds cmake and diffutils, which the toolchain
-  # needs too.
-  kernel-riscv64:
+  # Build tools the kernel and the userland stages share (cmake alone is about
+  # 18 min). Built once here, so the kernel job and the userland jobs, which
+  # then run side by side, only read them.
+  tools-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
-    needs: 
+    needs:
       - coreutils-riscv64
       - findutils-riscv64
+    timeout-minutes: 720
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render Dockerfile
+        uses: ./.github/actions/render-dockerfile
+      - name: Add the ci-tools stage
+        run: |
+          cat >> Dockerfile <<'EOF'
+
+          FROM scratch AS ci-tools
+          COPY --link --from=autoconf / /autoconf
+          COPY --link --from=automake / /automake
+          COPY --link --from=ca-certificates / /ca-certificates
+          COPY --link --from=cmake / /cmake
+          COPY --link --from=curl / /curl
+          COPY --link --from=fts / /fts
+          COPY --link --from=kmod / /kmod
+          COPY --link --from=libelf / /libelf
+          COPY --link --from=libtool / /libtool
+          COPY --link --from=xz / /xz
+          EOF
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: riscv64
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 4
+      - name: Log in to quay.io (push the shared-stage cache)
+        if: ${{ env.PR_CACHE_WRITE == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_IO_USERNAME }}
+          password: ${{ secrets.QUAY_IO_PASSWORD }}
+      - name: Build tools (cmake, autoconf, automake, libtool, curl, xz, kmod, libelf)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          SOURCE_DATE_EPOCH: 0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/riscv64
+          target: ci-tools
+          cache-from: |
+            type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+          cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-tools-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
+          build-args: |
+            BOOTLOADER=grub
+            KERNEL_TYPE=default
+            FIPS=no-fips
+            ARCH=riscv64
+            BUILD_ARCH=riscv64
+
+  # kernel-artifacts holds everything the image stages and the toolchain take
+  # from the kernel. It needs none of the userland stages, so it runs beside them.
+  kernel-riscv64:
+    runs-on: cncf-ubuntu-26.04-32-128-x86
+    needs:
+      - tools-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -381,29 +465,337 @@ jobs:
           target: kernel-artifacts
           cache-from: |
             type=registry,ref=${{ env.SHARED_CACHE }}-kernel-riscv64,mode=max
-            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-kernel-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
+            BOOTLOADER=grub
+            KERNEL_TYPE=default
+            FIPS=no-fips
+            ARCH=riscv64
+            BUILD_ARCH=riscv64
+
+  # Userland stages that both the toolchain and the container image take
+  # (util-linux, systemd, pam, lvm2, patch, gzip and so on). None of them
+  # needs the kernel, so this runs beside kernel-riscv64.
+  userland-core-riscv64:
+    runs-on: cncf-ubuntu-26.04-32-128-x86
+    needs:
+      - tools-riscv64
+    timeout-minutes: 720
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render Dockerfile
+        uses: ./.github/actions/render-dockerfile
+      - name: Add the ci-userland-core stage
+        run: |
+          cat >> Dockerfile <<'EOF'
+
+          FROM scratch AS ci-userland-core
+          COPY --link --from=bc / /bc
+          COPY --link --from=busybox / /busybox
+          COPY --link --from=cracklib / /cracklib
+          COPY --link --from=cryptsetup / /cryptsetup
+          COPY --link --from=dbus / /dbus
+          COPY --link --from=expat / /expat
+          COPY --link --from=gperf / /gperf
+          COPY --link --from=gzip / /gzip
+          COPY --link --from=hadron-splash / /hadron-splash
+          COPY --link --from=jsonc / /jsonc
+          COPY --link --from=kbd / /kbd
+          COPY --link --from=libaio / /libaio
+          COPY --link --from=libpwquality / /libpwquality
+          COPY --link --from=libseccomp / /libseccomp
+          COPY --link --from=libucontext / /libucontext
+          COPY --link --from=libxml / /libxml
+          COPY --link --from=lvm2 / /lvm2
+          COPY --link --from=lvm2-systemd / /lvm2-systemd
+          COPY --link --from=musl / /musl
+          COPY --link --from=pam / /pam
+          COPY --link --from=pam-systemd / /pam-systemd
+          COPY --link --from=patch / /patch
+          COPY --link --from=pax-utils / /pax-utils
+          COPY --link --from=popt / /popt
+          COPY --link --from=shadow-base / /shadow-base
+          COPY --link --from=shadow-systemd / /shadow-systemd
+          COPY --link --from=systemd / /systemd
+          COPY --link --from=tpm2-tss / /tpm2-tss
+          COPY --link --from=tzdata / /tzdata
+          COPY --link --from=util-linux / /util-linux
+          EOF
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: riscv64
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 4
+      - name: Log in to quay.io (push the shared-stage cache)
+        if: ${{ env.PR_CACHE_WRITE == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_IO_USERNAME }}
+          password: ${{ secrets.QUAY_IO_PASSWORD }}
+      - name: Build the shared userland stages
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          SOURCE_DATE_EPOCH: 0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/riscv64
+          target: ci-userland-core
+          cache-from: |
+            type=registry,ref=${{ env.SHARED_CACHE }}-core-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+          cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-core-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
+          build-args: |
+            BOOTLOADER=grub
+            KERNEL_TYPE=default
+            FIPS=no-fips
+            ARCH=riscv64
+            BUILD_ARCH=riscv64
+
+  # Userland stages that only the bios image takes and that need no other
+  # userland stage (talloc, ncurses, audit, iptables and so on).
+  userland-extra-riscv64:
+    runs-on: cncf-ubuntu-26.04-32-128-x86
+    needs:
+      - tools-riscv64
+    timeout-minutes: 720
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render Dockerfile
+        uses: ./.github/actions/render-dockerfile
+      - name: Add the ci-userland-extra stage
+        run: |
+          cat >> Dockerfile <<'EOF'
+
+          FROM scratch AS ci-userland-extra
+          COPY --link --from=audit / /audit
+          COPY --link --from=bsd-compat-headers / /bsd-compat-headers
+          COPY --link --from=cifs-utils / /cifs-utils
+          COPY --link --from=conntrack-tools / /conntrack-tools
+          COPY --link --from=dosfstools / /dosfstools
+          COPY --link --from=freetype / /freetype
+          COPY --link --from=iconv / /iconv
+          COPY --link --from=iproute2 / /iproute2
+          COPY --link --from=iptables / /iptables
+          COPY --link --from=keyutils / /keyutils
+          COPY --link --from=less / /less
+          COPY --link --from=libevent / /libevent
+          COPY --link --from=libmnl / /libmnl
+          COPY --link --from=libnetfilter_conntrack / /libnetfilter_conntrack
+          COPY --link --from=libnetfilter_cthelper / /libnetfilter_cthelper
+          COPY --link --from=libnetfilter_cttimeout / /libnetfilter_cttimeout
+          COPY --link --from=libnetfilter_queue / /libnetfilter_queue
+          COPY --link --from=libnfnetlink / /libnfnetlink
+          COPY --link --from=libnftnl / /libnftnl
+          COPY --link --from=libnl / /libnl
+          COPY --link --from=libtirpc / /libtirpc
+          COPY --link --from=ncurses / /ncurses
+          COPY --link --from=ncurses-runtime / /ncurses-runtime
+          COPY --link --from=nftables / /nftables
+          COPY --link --from=procps-ng / /procps-ng
+          COPY --link --from=shim / /shim
+          COPY --link --from=sqlite3 / /sqlite3
+          COPY --link --from=talloc / /talloc
+          COPY --link --from=wireguard-tools / /wireguard-tools
+          COPY --link --from=wireless-regdb / /wireless-regdb
+          EOF
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: riscv64
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 4
+      - name: Log in to quay.io (push the shared-stage cache)
+        if: ${{ env.PR_CACHE_WRITE == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_IO_USERNAME }}
+          password: ${{ secrets.QUAY_IO_PASSWORD }}
+      - name: Build the bios-only userland stages
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          SOURCE_DATE_EPOCH: 0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/riscv64
+          target: ci-userland-extra
+          cache-from: |
+            type=registry,ref=${{ env.SHARED_CACHE }}-extra-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+          cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-extra-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
+          build-args: |
+            BOOTLOADER=grub
+            KERNEL_TYPE=default
+            FIPS=no-fips
+            ARCH=riscv64
+            BUILD_ARCH=riscv64
+
+  # Bios-only userland stages that build on the shared ones (openssh, grub,
+  # e2fsprogs, dracut, nfs-utils and so on).
+  userland-image-riscv64:
+    runs-on: cncf-ubuntu-26.04-32-128-x86
+    needs:
+      - userland-core-riscv64
+    timeout-minutes: 720
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render Dockerfile
+        uses: ./.github/actions/render-dockerfile
+      - name: Add the ci-userland-image stage
+        run: |
+          cat >> Dockerfile <<'EOF'
+
+          FROM scratch AS ci-userland-image
+          COPY --link --from=dbus-systemd / /dbus-systemd
+          COPY --link --from=dracut / /dracut
+          COPY --link --from=e2fsprogs / /e2fsprogs
+          COPY --link --from=grub-base / /grub-base
+          COPY --link --from=grub-bios / /grub-bios
+          COPY --link --from=grub-efi / /grub-efi
+          COPY --link --from=multipath-tools / /multipath-tools
+          COPY --link --from=nfs-utils / /nfs-utils
+          COPY --link --from=openscsi / /openscsi
+          COPY --link --from=openssh / /openssh
+          COPY --link --from=shadow / /shadow
+          COPY --link --from=sudo-base / /sudo-base
+          COPY --link --from=sudo-systemd / /sudo-systemd
+          COPY --link --from=urcu / /urcu
+          EOF
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: riscv64
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 4
+      - name: Log in to quay.io (push the shared-stage cache)
+        if: ${{ env.PR_CACHE_WRITE == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_IO_USERNAME }}
+          password: ${{ secrets.QUAY_IO_PASSWORD }}
+      - name: Build the bios userland stages that need the shared ones
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          SOURCE_DATE_EPOCH: 0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/riscv64
+          target: ci-userland-image
+          cache-from: |
+            type=registry,ref=${{ env.SHARED_CACHE }}-image-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-core-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+          cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-image-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
+          build-args: |
+            BOOTLOADER=grub
             KERNEL_TYPE=default
             FIPS=no-fips
             ARCH=riscv64
             BUILD_ARCH=riscv64
 
   # The toolchain image contains the kernel, so it waits for kernel-riscv64
-  # and reads its cache instead of compiling the kernel a second time.
+  # and reads its cache instead of compiling the kernel a second time. Every
+  # userland stage comes from the userland-core cache, so this job only merges.
   toolchain-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
-    needs: kernel-riscv64
+    needs:
+      - kernel-riscv64
+      - userland-core-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -426,6 +818,13 @@ jobs:
           buildkitd-config-inline: |
             [worker.oci]
               max-parallelism = 4
+      - name: Log in to quay.io (push the shared-stage cache)
+        if: ${{ env.PR_CACHE_WRITE == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_IO_USERNAME }}
+          password: ${{ secrets.QUAY_IO_PASSWORD }}
       - name: Build PR
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -438,27 +837,37 @@ jobs:
           tags: hadron-toolchain-riscv64:${{ github.sha }}
           target: toolchain
           cache-from: |
-            type=registry,ref=${{ env.SHARED_CACHE }}-kernel-riscv64,mode=max
-            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-toolchain-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-kernel-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-core-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+          cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-toolchain-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
+            BOOTLOADER=grub
+            KERNEL_TYPE=default
+            FIPS=no-fips
             ARCH=riscv64
             BUILD_ARCH=riscv64
 
   container-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
-    needs: 
+    needs:
       - coreutils-riscv64
       - findutils-riscv64
+      - userland-core-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -501,19 +910,25 @@ jobs:
           target: container
           cache-from: |
             type=registry,ref=${{ env.SHARED_CACHE }}-container-riscv64,mode=max
-            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-core-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-container-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
+            BOOTLOADER=grub
+            KERNEL_TYPE=default
+            FIPS=no-fips
             ARCH=riscv64
             BUILD_ARCH=riscv64
       - name: Test container image (build-time smoke)
@@ -530,6 +945,9 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-container-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
           build-args: |
+            BOOTLOADER=grub
+            KERNEL_TYPE=default
+            FIPS=no-fips
             ARCH=riscv64
             BUILD_ARCH=riscv64
 
@@ -538,9 +956,12 @@ jobs:
   # job has no module signer check.
   hadron-bios-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
-    needs: 
+    needs:
       - kernel-riscv64
       - container-riscv64
+      - userland-core-riscv64
+      - userland-extra-riscv64
+      - userland-image-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -579,22 +1000,25 @@ jobs:
           context: ./
           file: ./Dockerfile
           platforms: linux/riscv64
-          provenance: false
           tags: hadron-riscv64:${{ github.sha }}
           target: default
           cache-from: |
             type=registry,ref=${{ env.SHARED_CACHE }}-bios-riscv64,mode=max
-            type=registry,ref=${{ env.SHARED_CACHE }}-kernel-riscv64,mode=max
-            type=registry,ref=${{ env.SHARED_CACHE }}-container-riscv64,mode=max
-            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-core-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-image-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-extra-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-kernel-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-container-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
