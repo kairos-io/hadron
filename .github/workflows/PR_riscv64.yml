@@ -96,14 +96,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -147,14 +150,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -202,14 +208,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -278,14 +287,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -360,14 +372,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -444,14 +459,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -513,14 +531,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -596,14 +617,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -696,14 +720,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -803,14 +830,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -885,14 +915,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -968,14 +1001,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -1043,21 +1079,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
-      - name: Log in to quay.io (push the shared-stage cache)
-        if: ${{ env.PR_CACHE_WRITE == 'true' }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: quay.io
-          username: ${{ secrets.QUAY_IO_USERNAME }}
-          password: ${{ secrets.QUAY_IO_PASSWORD }}
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Build PR
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -1070,7 +1102,6 @@ jobs:
           tags: hadron-toolchain-riscv64:${{ github.sha }}
           target: toolchain
           cache-from: |
-            type=registry,ref=${{ env.SHARED_CACHE }}-toolchain-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-kernel-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-cmake-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
@@ -1089,7 +1120,6 @@ jobs:
             type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
-          cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-toolchain-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
             KERNEL_TYPE=default
@@ -1118,14 +1148,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Log in to quay.io (push the shared-stage cache)
         if: ${{ env.PR_CACHE_WRITE == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -1217,21 +1250,17 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: riscv64
+      - name: Size BuildKit parallelism to the runner
+        run: |
+          parallelism=$(( $(nproc) / 4 ))
+          [ "$parallelism" -ge 1 ] || parallelism=1
+          printf '[worker.oci]\n  max-parallelism = %s\n' "$parallelism" > "$RUNNER_TEMP/buildkitd.toml"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
-          buildkitd-config-inline: |
-            [worker.oci]
-              max-parallelism = 4
-      - name: Log in to quay.io (push the shared-stage cache)
-        if: ${{ env.PR_CACHE_WRITE == 'true' }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: quay.io
-          username: ${{ secrets.QUAY_IO_USERNAME }}
-          password: ${{ secrets.QUAY_IO_PASSWORD }}
+          buildkitd-config: ${{ runner.temp }}/buildkitd.toml
       - name: Build PR
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -1244,7 +1273,6 @@ jobs:
           tags: hadron-riscv64:${{ github.sha }}
           target: default
           cache-from: |
-            type=registry,ref=${{ env.SHARED_CACHE }}-bios-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-kernel-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-cmake-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
@@ -1267,7 +1295,6 @@ jobs:
             type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
-          cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-bios-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
             KERNEL_TYPE=default
