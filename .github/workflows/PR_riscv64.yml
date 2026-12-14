@@ -39,7 +39,7 @@ env:
   PR_CACHE_WRITE: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
   PR_NUM: ${{ github.event.pull_request.number }}
   # Prefix of the shared-stage cache tags of this pull request.
-  SHARED_CACHE: quay.io/kairos/hadron-build-cache:pr-${{ github.event.pull_request.number }}-g2
+  SHARED_CACHE: quay.io/kairos/hadron-build-cache:pr-${{ github.event.pull_request.number }}
   CACHE_TO: mode=max,ignore-error=true,compression=zstd,compression-level=3,oci-mediatypes=true,image-manifest=true
 
 jobs:
