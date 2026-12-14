@@ -23,16 +23,21 @@ concurrency:
 # more than one of kernel, toolchain and container needs is built once, by
 # one job, and the others only read its cache:
 #
-#   stage0 -> stage1 -+-> coreutils (+ python-build) -+-> kernel -> toolchain
-#                     |                               |      \
-#                     +-> findutils (+ grep) ---------+-> container -> hadron-bios
+#   stage0 -> stage1 -+-> coreutils (+ python-build) -+-> cmake ---+
+#                     +-> findutils (+ grep) ---------+-> tools ---+-> kernel
+#   tools -> userland-core-a -> userland-core-b (also needs cmake) -> userland-image-b
+#   tools -> userland-extra -> userland-image-a (also needs core-a)
+#   kernel + core-a + core-b                    -> toolchain
+#   coreutils + findutils + core-a + core-b     -> container
+#   kernel + container + every userland job     -> hadron-bios
 #
 # Each shared job is the only writer of its own cache tag, SHARED_CACHE plus
 # the stage name. Only a pull request from a branch of this repository (not a
-# fork, not dependabot) can log in to quay and write those tags; every other
-# run only reads them, and reads main's tags as a fallback. The pr-<number>-*
-# tags are temporary: pr-cache-cleanup.yml deletes them when the pull request
-# closes.
+# fork, not dependabot) can log in to quay and write those tags. Every run
+# also reads the tags that main writes (build-riscv64-images.yml), so a pull
+# request, a fork included, starts from what main already built. The
+# pr-<number>-* tags are temporary: pr-cache-cleanup.yml deletes them when the
+# pull request closes.
 
 env:
   # Same per-PR cache rules as PR_multiarch.yml, see the comment there.
@@ -181,8 +186,9 @@ jobs:
           cache-from: |
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-stage1-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             ARCH=riscv64
@@ -190,7 +196,8 @@ jobs:
 
   # coreutils needs perl, which needs m4, so they are one chain: one job.
   # python-build only needs part of that chain and runs right after it,
-  # in the same job, so it costs no extra runner or cache download.
+  # in the same job, so it costs no extra runner or cache download. About 160
+  # min cold under QEMU.
   coreutils-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
     needs: stage1-riscv64
@@ -238,11 +245,14 @@ jobs:
           target: coreutils
           cache-from: |
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-coreutils-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             ARCH=riscv64
@@ -258,11 +268,14 @@ jobs:
           platforms: linux/riscv64
           target: python-build
           cache-from: |
-            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-coreutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-python-build-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-python-build-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
@@ -317,10 +330,14 @@ jobs:
           target: findutils
           cache-from: |
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-findutils-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             ARCH=riscv64
@@ -336,15 +353,21 @@ jobs:
           platforms: linux/riscv64
           target: grep
           cache-from: |
+            type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-stage1-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-grep-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             ARCH=riscv64
             BUILD_ARCH=riscv64
 
-  # cmake alone is about 18 min under QEMU. The kernel and the systemd group
+  # cmake alone is about 50 min under QEMU. The kernel and the systemd group
   # need it, so it gets its own job and does not hold back the other tools.
   cmake-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
@@ -408,13 +431,14 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:cmake-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-cmake-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -495,13 +519,14 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-tools-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -569,13 +594,16 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:cmake-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-kernel-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -588,8 +616,7 @@ jobs:
   # that need only autoconf and automake (util-linux, pam, lvm2, patch).
   userland-core-a-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
-    needs:
-      - tools-riscv64
+    needs: tools-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -654,13 +681,15 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-userland-core-a-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -759,13 +788,17 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-core-a-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-b-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:cmake-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-userland-core-b-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -778,8 +811,7 @@ jobs:
   # userland stage (talloc, ncurses, audit, iptables and so on).
   userland-extra-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
-    needs:
-      - tools-riscv64
+    needs: tools-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -867,13 +899,15 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-extra-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-userland-extra-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -883,11 +917,13 @@ jobs:
             BUILD_ARCH=riscv64
 
   # Bios-only stages that need only core-a (openssh, grub, e2fsprogs,
-  # nfs-utils). They start while core-b is still building.
+  # nfs-utils). They wait for userland-extra and read its cache, because
+  # both build some of the same libraries (libevent, sqlite3, libnl and others).
   userland-image-a-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
     needs:
       - userland-core-a-riscv64
+      - userland-extra-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -953,13 +989,18 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-stage0-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-findutils-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=${{ env.SHARED_CACHE }}-userland-extra-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-image-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-extra-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-userland-image-a-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -972,8 +1013,7 @@ jobs:
   # sudo-systemd, openscsi, multipath-tools).
   userland-image-b-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
-    needs:
-      - userland-core-b-riscv64
+    needs: userland-core-b-riscv64
     timeout-minutes: 720
     permissions:
       contents: read
@@ -1041,13 +1081,18 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-grep-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-core-a-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-image-b-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-b-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:cmake-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-userland-image-b-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -1059,6 +1104,7 @@ jobs:
   # The toolchain image contains the kernel, so it waits for kernel-riscv64
   # and reads its cache instead of compiling the kernel a second time. Every
   # userland stage comes from the userland caches, so this job only merges.
+  # Nothing reads its cache, so it does not export one.
   toolchain-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
     needs:
@@ -1090,7 +1136,7 @@ jobs:
         with:
           cleanup: false
           buildkitd-config: ${{ runner.temp }}/buildkitd.toml
-      - name: Build PR
+      - name: Build toolchain
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
@@ -1113,13 +1159,18 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-core-a-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-core-b-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:cmake-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-b-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           build-args: |
             BOOTLOADER=grub
             KERNEL_TYPE=default
@@ -1166,7 +1217,7 @@ jobs:
           registry: quay.io
           username: ${{ secrets.QUAY_IO_USERNAME }}
           password: ${{ secrets.QUAY_IO_PASSWORD }}
-      - name: Build PR
+      - name: Build container
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
@@ -1189,13 +1240,18 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-tools-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-core-b-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-cmake-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-b-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:cmake-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           cache-to: ${{ env.PR_CACHE_WRITE == 'true' && format('type=registry,ref={0}-container-riscv64,{1}', env.SHARED_CACHE, env.CACHE_TO) || '' }}
           build-args: |
             BOOTLOADER=grub
@@ -1225,7 +1281,8 @@ jobs:
 
   # The riscv64 kernel configs do not sign modules (see
   # files/kernel/module-signing/README.md), so unlike hadron-bios-amd64 this
-  # job has no module signer check.
+  # job has no module signer check. Nothing reads its cache, so it does not
+  # export one.
   hadron-bios-riscv64:
     runs-on: cncf-ubuntu-26.04-32-128-x86
     needs:
@@ -1261,7 +1318,7 @@ jobs:
         with:
           cleanup: false
           buildkitd-config: ${{ runner.temp }}/buildkitd.toml
-      - name: Build PR
+      - name: Build default image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           SOURCE_DATE_EPOCH: 0
@@ -1288,13 +1345,22 @@ jobs:
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-extra-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-image-a-riscv64,mode=max
             type=registry,ref=${{ env.SHARED_CACHE }}-userland-image-b-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-misc-default-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:grub-default-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:kernel-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:cmake-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:coreutils-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:python-build-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:rsync-riscv64,mode=max
-            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-riscv64,mode=max
             type=registry,ref=quay.io/kairos/hadron-build-cache:stage0-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:findutils-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:grep-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:tools-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:container-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-core-b-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-extra-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-image-a-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:userland-image-b-riscv64,mode=max
+            type=registry,ref=quay.io/kairos/hadron-build-cache:stage1-merge-riscv64,mode=max
           build-args: |
             BOOTLOADER=grub
             KERNEL_TYPE=default
