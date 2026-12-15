@@ -1,0 +1,224 @@
+# frozen_string_literal: true
+
+# Tests for layers/scripts/layer-matrix.rb. docker is stubbed: the bake output
+# comes from fixture files and `imagetools inspect` answers from a directory
+# of published images, so this runs anywhere ruby does.
+#
+#   ruby layers/tests/layer_matrix_test.rb
+
+require "fileutils"
+require "json"
+require "minitest/autorun"
+require "open3"
+require "tmpdir"
+
+class LayerMatrixTest < Minitest::Test
+  SCRIPT = File.expand_path("../scripts/layer-matrix.rb", __dir__)
+
+  # Answers `docker buildx imagetools inspect <ref>` from $PUBLISHED/<ref with
+  # slashes as underscores>. A missing file is an image that does not exist.
+  DOCKER_STUB = <<~RUBY
+    #!/usr/bin/env ruby
+    if ARGV[0, 3] == %w[buildx imagetools inspect]
+      file = File.join(ENV.fetch("PUBLISHED"), ARGV[3].tr("/", "_"))
+      abort "not found" unless File.file?(file)
+      print File.read(file)
+      exit 0
+    end
+    warn "unexpected docker call: \#{ARGV.join(" ")}"
+    exit 2
+  RUBY
+
+  def setup
+    @dir = Dir.mktmpdir("layer-matrix")
+    Dir.chdir(@dir) do
+      FileUtils.mkdir_p(%w[bin published git drbd zfs])
+      File.write("git/Dockerfile", "ARG HADRON_TOOLCHAIN_VERSION=v0.8.1\nARG GIT_VERSION=2.52.0\n")
+      File.write("drbd/Dockerfile", "ARG HADRON_TOOLCHAIN_VERSION=v0.6.6\nFROM scratch\nARG DRBD_VERSION=9.3.5\n")
+      File.write("zfs/Dockerfile", "ARG ZFS_VERSION=2.4.5\nARG HADRON_VERSION=v0.8.1\n")
+      File.write("runners.yaml", <<~YAML)
+        light: {amd64: small-x86, arm64: small-arm}
+        heavy: {amd64: big-x86, arm64: big-arm}
+        heavy_layers: [zfs]
+      YAML
+      File.write("publishing.yaml", "publishing:\n  sysext:\n    skip: [git]\n")
+      File.write("kernels.yaml", "- {hadron: v0.8.1, kernel: 7.3.8}\n- {hadron: v0.8.0, kernel: 7.3.7}\n")
+      File.write("bin/docker", DOCKER_STUB)
+      File.chmod(0o755, "bin/docker")
+      targets = { "git" => { "context" => "git", "tags" => ["ghcr.io/x/git:latest"] } }
+      [%w[drbd 7.3.8 v0.8.1], %w[drbd 7.3.7 v0.8.0], %w[zfs 7.3.7 v0.8.0]].each do |layer, kernel, hadron|
+        targets["#{layer}-k#{kernel.tr(".", "-")}"] = {
+          "context" => layer,
+          "args" => { "HADRON_TOOLCHAIN_VERSION" => hadron, "KERNEL_VERSION" => kernel },
+          "labels" => { "io.kairos.hadron.layer.kernel-version" => kernel },
+          "platforms" => ["linux/amd64", "linux/arm64"],
+          "tags" => ["ghcr.io/x/#{layer}:latest-k#{kernel}"]
+        }
+      end
+      File.write("bake.json", JSON.generate("target" => targets))
+      write_variables("variables.json", "drbd" => "*", "zfs" => "<= 7.3.7")
+    end
+  end
+
+  def teardown
+    FileUtils.rm_rf(@dir)
+  end
+
+  def write_variables(file, kernel_layers)
+    File.write(File.join(@dir, file), JSON.generate([
+      { "name" => "KERNEL_LAYERS", "value" => JSON.generate(kernel_layers) }
+    ]))
+  end
+
+  # Runs the script in the fixture directory. Returns [stdout+stderr, status,
+  # outputs] where outputs maps each name=value line to its parsed JSON.
+  def matrix(env = {})
+    env = {
+      "PATH" => "#{@dir}/bin:#{ENV.fetch("PATH")}",
+      "PUBLISHED" => "#{@dir}/published",
+      "BAKE_PRINT_FILE" => "#{@dir}/bake.json",
+      "BAKE_VARIABLES_FILE" => "#{@dir}/variables.json",
+      "GITHUB_OUTPUT" => nil,
+      "REBUILD" => nil
+    }.merge(env)
+    out, status = Open3.capture2e(env, "ruby", SCRIPT, chdir: @dir)
+    outputs = out.lines.filter_map do |line|
+      name, value = line.chomp.split("=", 2)
+      [name, JSON.parse(value)] if %w[build_matrix merge_matrix sysext_skip_layers].include?(name)
+    end.to_h
+    [out, status, outputs]
+  end
+
+  def publish(ref, recipe, platforms: %w[linux/amd64 linux/arm64])
+    image = platforms.to_h { |p| [p, { "config" => { "Labels" => { "io.kairos.hadron.layer.recipe" => recipe } } }] }
+    File.write(File.join(@dir, "published", ref.tr("/", "_")), JSON.generate(image))
+  end
+
+  def recipe_of(build, id)
+    build.find { |j| j["id"] == id }.fetch("recipe")
+  end
+
+  # Nothing published yet: every kernel build is built, the newest kernel of
+  # each layer carries the plain tag, and the kernel zfs does not support is a
+  # warning, not a build.
+  def test_unpublished_kernel_builds_are_built_and_tagged
+    out, status, o = matrix
+    assert status.success?, out
+    build = o.fetch("build_matrix")
+    assert_equal 8, build.length, "git, drbd x2, zfs x1, two arches each"
+
+    drbd = build.select { |j| j["id"] == "drbd-k7.3.8" && j["arch"] == "arm64" }
+    assert_equal 1, drbd.length
+    assert_equal({ "target" => "drbd-k7-3-8", "tag" => "9.3.5-k7.3.8", "alias" => true, "runner" => "small-arm" },
+                 drbd.first.slice("target", "tag", "alias", "runner"))
+    assert_equal 16, drbd.first["recipe"].length
+
+    older = build.select { |j| j["id"] == "drbd-k7.3.7" }
+    assert(older.all? { |j| j["alias"] == false && j["tag"] == "9.3.5-k7.3.7" }, "drbd 7.3.7 must not take the plain tag")
+
+    zfs = build.select { |j| j["id"] == "zfs-k7.3.7" }
+    assert(zfs.all? { |j| j["alias"] && %w[big-x86 big-arm].include?(j["runner"]) },
+           "zfs 7.3.7 is its newest kernel, so it takes the plain tag, on the heavy runners")
+
+    git = build.select { |j| j["id"] == "git" }
+    assert(git.all? { |j| j["kernel"] == "" && j["tag"] == "2.52.0" && j["recipe"] == "" }, "git is built as before")
+
+    assert_match(/^::warning title=zfs skips kernel 7\.3\.8::/, out)
+    assert_equal 4, o.fetch("merge_matrix").count { |j| j["build"] }
+    assert_equal ["git"], o.fetch("sysext_skip_layers")
+  end
+
+  # Publish drbd 7.3.8 and 7.3.7 from the current recipe: neither is built
+  # again, and only the newest is merged, to set the plain tag again.
+  def test_published_kernel_builds_are_skipped
+    _, _, o = matrix
+    build = o.fetch("build_matrix")
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.8", recipe_of(build, "drbd-k7.3.8"))
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.7", recipe_of(build, "drbd-k7.3.7"))
+
+    out, status, o = matrix
+    assert status.success?, out
+    assert_empty o.fetch("build_matrix").select { |j| j["layer"] == "drbd" }, "published drbd builds were rebuilt"
+    assert_equal [{ "id" => "drbd-k7.3.8", "layer" => "drbd", "version" => "9.3.5", "kernel" => "7.3.8",
+                    "tag" => "9.3.5-k7.3.8", "alias" => true, "build" => false }],
+                 o.fetch("merge_matrix").select { |j| j["layer"] == "drbd" }
+    assert_match(/^::notice title=drbd 9\.3\.5-k7\.3\.7 is up to date::/, out)
+  end
+
+  # A change to the layer changes the recipe, so every kernel is rebuilt even
+  # though the tags exist.
+  def test_changed_recipe_rebuilds_every_kernel
+    _, _, o = matrix
+    build = o.fetch("build_matrix")
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.8", recipe_of(build, "drbd-k7.3.8"))
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.7", recipe_of(build, "drbd-k7.3.7"))
+    File.write(File.join(@dir, "drbd/Dockerfile"), "# a fix\n", mode: "a")
+
+    _, _, o = matrix
+    assert_equal 4, o.fetch("build_matrix").count { |j| j["layer"] == "drbd" }
+  end
+
+  # An image published for one architecture only is incomplete and rebuilt.
+  def test_incomplete_image_is_rebuilt
+    _, _, o = matrix
+    publish("ghcr.io/x/zfs:2.4.5-k7.3.7", recipe_of(o.fetch("build_matrix"), "zfs-k7.3.7"), platforms: %w[linux/amd64])
+
+    _, _, o = matrix
+    assert_equal 2, o.fetch("build_matrix").count { |j| j["layer"] == "zfs" }
+  end
+
+  def test_rebuild_forces_every_kernel_build
+    _, _, o = matrix
+    build = o.fetch("build_matrix")
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.8", recipe_of(build, "drbd-k7.3.8"))
+
+    _, _, o = matrix("REBUILD" => "true")
+    assert_equal 8, o.fetch("build_matrix").length
+  end
+
+  def test_outputs_are_appended_to_github_output
+    file = File.join(@dir, "github-output")
+    _, status, = matrix("GITHUB_OUTPUT" => file)
+    assert status.success?
+    assert_equal %w[build_matrix merge_matrix sysext_skip_layers], File.readlines(file).map { |l| l.split("=", 2).first }
+  end
+
+  # The opt-in is KERNEL_LAYERS alone: a kernel-labelled target outside it, or
+  # a name in it with no layer directory, is refused.
+  def test_kernel_target_outside_kernel_layers_is_refused
+    write_variables("variables-nodrbd.json", "zfs" => "<= 7.3.7")
+    out, status, = matrix("BAKE_VARIABLES_FILE" => "#{@dir}/variables-nodrbd.json")
+    refute status.success?
+    assert_match(/not in KERNEL_LAYERS/, out)
+  end
+
+  def test_kernel_layers_naming_a_missing_layer_is_refused
+    FileUtils.rm_rf(File.join(@dir, "drbd"))
+    out, status, = matrix
+    refute status.success?
+    assert_match(/names a layer that does not exist: drbd/, out)
+  end
+
+  def test_empty_kernel_list_is_refused
+    File.write(File.join(@dir, "kernels.yaml"), "[]\n")
+    out, status, = matrix
+    refute status.success?
+    assert_match(/kernels.yaml lists no kernel/, out)
+  end
+
+  # The warning names the release of the skipped kernel, read from
+  # kernels.yaml, not from bake.
+  def test_kernel_list_comes_from_kernels_yaml
+    File.write(File.join(@dir, "kernels.yaml"), "- {hadron: v0.9.0, kernel: 7.4.1}\n- {hadron: v0.8.1, kernel: 7.3.8}\n")
+    out, status, = matrix
+    assert status.success?, out
+    assert_match(/^::warning title=drbd skips kernel 7\.4\.1::.*\(Hadron v0\.9\.0\)/, out)
+  end
+
+  def test_sysext_skip_must_name_a_layer
+    File.write(File.join(@dir, "publishing.yaml"), "publishing:\n  sysext:\n    skip: [nope]\n")
+    out, status, = matrix
+    refute status.success?
+    assert_match(/publishing.sysext.skip names a layer that does not exist: nope/, out)
+  end
+end

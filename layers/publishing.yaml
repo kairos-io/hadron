@@ -1,0 +1,4 @@
+publishing:
+  sysext:
+    # Layers that get no sysext. Empty: every layer gets one.
+    skip: []

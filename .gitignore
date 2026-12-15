@@ -29,3 +29,6 @@ files/hadron-splash/hadron
 # Per-variant component manifests. The build generates its own copies in the
 # Dockerfile's components-manifest stage; `make gen-components` writes them here.
 /gen/
+
+# Written from layers/kernels.yaml by layers/scripts/kernels.rb before a bake.
+/layers/docker-bake.override.json

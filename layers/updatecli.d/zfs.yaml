@@ -1,0 +1,54 @@
+---
+name: zfs layer version updates
+
+sources:
+  zfs:
+    # The Dockerfile downloads a release tarball and its .sha256.asc, so the
+    # version has to name a published release, not a tag. OpenZFS tags its
+    # development branch zfs-<major>.<minor>.99 and never releases it, which a
+    # gittag source cannot tell apart from a GA tag: it picked zfs-2.4.99 up on
+    # 2026-10-14 and every zfs layer build 404ed on the tarball.
+    # Each release declares a supported kernel range in META (Linux-Maximum), so
+    # a toolchain kernel bump can need a newer OpenZFS before this one lands.
+    kind: githubrelease
+    spec:
+      owner: openzfs
+      repository: zfs
+      # GA releases only, excluding release candidates (e.g. zfs-2.5.0-rc1).
+      versionfilter:
+        kind: regex/semver
+        regex: '^zfs-(2\.[0-9]+\.[0-9]+)$'
+        pattern: "*"
+    transformers:
+      - trimprefix: zfs-
+
+  linux_maximum:
+    # The newest kernel series that release supports, from the Linux-Maximum
+    # line of its META file. docker-bake.hcl builds the zfs layer only for the
+    # kernels of KERNELS up to it and warns about the rest.
+    kind: shell
+    dependson:
+      - source#zfs
+    spec:
+      command: >-
+        sh -c 'curl -fsSL "https://raw.githubusercontent.com/openzfs/zfs/zfs-{{ source "zfs" }}/META"
+        | sed -n "s/^Linux-Maximum: *\([0-9][0-9.]*\).*/\1/p" | head -1 | grep .'
+
+targets:
+  zfs_version:
+    name: 'ZFS_VERSION in zfs/Dockerfile updated to {{ source "zfs" }}'
+    kind: dockerfile
+    spec:
+      file: zfs/Dockerfile
+      instruction:
+        keyword: ARG
+        matcher: ZFS_VERSION
+    sourceid: zfs
+
+  zfs_linux_maximum:
+    name: 'ZFS_LINUX_MAXIMUM in docker-bake.hcl updated to {{ source "linux_maximum" }}'
+    kind: hcl
+    spec:
+      file: docker-bake.hcl
+      path: variable.ZFS_LINUX_MAXIMUM.default
+    sourceid: linux_maximum

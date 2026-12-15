@@ -1,0 +1,123 @@
+name: Layers autobumper
+
+# Runs the updatecli manifests of the layers (layers/updatecli.d) and opens one
+# pull request per manifest, on a branch named layers-bumps-<manifest>.
+# autobumper.yml runs the Hadron manifests (updatecli.d at the root) and does
+# not read layers/updatecli.d; this does not read updatecli.d. The kernels the
+# kernel-module layers build for are not bumped here: layers-release.yml adds
+# a release's kernel to layers/kernels.yaml.
+#
+# The manifests run from the layers directory, so their paths are relative to
+# it (drbd/Dockerfile, docker-bake.hcl, ../Dockerfile for the versions the
+# layers take from the Hadron build).
+on:
+  workflow_dispatch:
+  schedule:
+    # An hour after autobumper.yml.
+    - cron: "0 1 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      configs: ${{ steps.list.outputs.configs }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Every manifest in the directory is a bump group, so a new one needs no
+      # workflow change.
+      - name: List the manifests
+        id: list
+        run: |
+          ruby -rjson -e '
+            names = Dir.glob("layers/updatecli.d/*.yaml").map { |f| File.basename(f, ".yaml") }.sort
+            abort "no manifests found in layers/updatecli.d" if names.empty?
+            puts names.inspect
+            File.write(ENV.fetch("GITHUB_OUTPUT"), "configs=#{JSON.generate(names)}\n", mode: "a")
+          '
+
+  updatecli:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # Pushes the bump branch to this repository, like autobumper.yml.
+      contents: write
+    strategy:
+      # Each manifest is an independent bump group.
+      fail-fast: false
+      matrix:
+        config: ${{ fromJSON(needs.discover.outputs.configs) }}
+    steps:
+      - name: Install Updatecli in the runner
+        uses: updatecli/updatecli-action@61b386bb42dc7da99f679617a8139e0f167172df # v3.13.0
+
+      - name: Bump, commit and open the pull request
+        env:
+          # updatecli's github sources, autobumper-changelog.rb and gh read
+          # this. A pull request opened by the workflow's own token starts no
+          # pull_request runs, so it stays a user token.
+          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
+          UPDATECLI_GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
+          REPO_TOKEN: ${{ github.token }}
+          MATRIX_CONFIG: ${{ matrix.config }}
+        run: |
+          set -euxo pipefail
+          git clone "https://x-access-token:${REPO_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+          branch="layers-bumps-${MATRIX_CONFIG}"
+          # updatecli is deterministic against its manifest: always start from
+          # main.
+          git checkout -B "$branch" origin/main
+
+          # updatecli exits 0 when a source fails, so read its log as
+          # autobumper.yml does.
+          log="${RUNNER_TEMP}/updatecli-${MATRIX_CONFIG}.log"
+          (cd layers && updatecli apply --config "updatecli.d/${MATRIX_CONFIG}.yaml") 2>&1 | tee "$log"
+          sh .github/scripts/updatecli-check-log.sh "$log"
+
+          git add -A
+          if git diff --cached --quiet; then
+            decision=$(gh pr list --head "$branch" --base main --repo "$GITHUB_REPOSITORY" --state all --json number,state \
+              | sh .github/scripts/bump-pr-action.sh)
+            if [ "${decision%% *}" = closed ]; then
+              echo "${decision}: deleting the branch to allow clean recreation"
+              git push origin --delete "$branch" || echo "remote branch already deleted"
+            else
+              echo "no changes (${decision})"
+            fi
+            exit 0
+          fi
+
+          git config user.name "ci-robbot"
+          git config user.email "robot@c3os.io"
+          (cd layers && UPDATECLI_MANIFEST="updatecli.d/${MATRIX_CONFIG}.yaml" ruby scripts/autobumper-changelog.rb)
+          git commit -s -F /tmp/commit_msg.txt
+          git push origin "$branch" --force
+          title=$(cat /tmp/pr_title.txt)
+
+          decision=$(gh pr list --head "$branch" --base main --repo "$GITHUB_REPOSITORY" --state all --json number,state \
+            | sh .github/scripts/bump-pr-action.sh)
+          number=${decision#* }
+          case "${decision%% *}" in
+            open)
+              gh pr edit "$number" --title "$title" --body-file /tmp/pr_body.md --repo "$GITHUB_REPOSITORY"
+              ;;
+            closed)
+              if gh pr reopen "$number" --repo "$GITHUB_REPOSITORY"; then
+                gh pr edit "$number" --title "$title" --body-file /tmp/pr_body.md --repo "$GITHUB_REPOSITORY"
+              else
+                gh pr create --title "$title" --body-file /tmp/pr_body.md --head "$branch" --base main --repo "$GITHUB_REPOSITORY"
+              fi
+              ;;
+            *)
+              gh pr create --title "$title" --body-file /tmp/pr_body.md --head "$branch" --base main --repo "$GITHUB_REPOSITORY"
+              ;;
+          esac
