@@ -11,7 +11,8 @@ name: Add the release kernel to the layers
 # tag) has succeeded, because that build publishes the toolchain image the new
 # kernel is built from. release.yml is not changed: this reads the tag the
 # release made. The daily schedule catches a release whose completion did not
-# start this workflow, and is a no-op otherwise.
+# start this workflow. It also checks every day that the layers of the newest
+# release are published, see the coverage job.
 on:
   workflow_run:  # zizmor: ignore[dangerous-triggers] checks out main, never the triggering run's code, and reads only its tag name
     workflows:
@@ -46,6 +47,9 @@ jobs:
     permissions:
       # Pushes the pull request branch to this repository, like autobumper.yml.
       contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      kernel: ${{ steps.release.outputs.kernel }}
     steps:
       # main, with the tags, to read the Dockerfile at the release tag.
       - name: Checkout code
@@ -123,3 +127,35 @@ jobs:
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "chore(layers): build the kernel-module layers for kernel ${KERNEL}" \
             --body "Hadron ${TAG} ships kernel ${KERNEL}, a kernel the kernel-module layers are not built for yet. This adds it to the top of layers/kernels.yaml. The layers.yml run on this pull request builds drbd and zfs for it, and merging publishes them as <version>-k${KERNEL} and the plain <version>. Opened by layers-release.yml."
+
+  # A release needs nobody, and the layers for its kernel need somebody to
+  # merge the pull request above. Until then an image of the new release has
+  # no drbd or zfs module to load. This job is red when the layers are still
+  # not published two days after the release, so the gap is seen by someone
+  # other than the first user who hits it. The daily schedule is what makes it
+  # red: the run that follows the release build is always inside the two days.
+  coverage:
+    name: The release has its kernel-module layers
+    needs: kernel
+    if: needs.kernel.outputs.kernel != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Check the published layers
+        working-directory: layers
+        env:
+          # Reads when the release was published.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.kernel.outputs.tag }}
+          KERNEL: ${{ needs.kernel.outputs.kernel }}
+        run: ruby scripts/release-coverage.rb "$TAG" "$KERNEL"

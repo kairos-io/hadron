@@ -74,6 +74,9 @@ jobs:
       - name: Test the build matrix script
         run: ruby layers/tests/layer_matrix_test.rb
 
+      - name: Test the release coverage script
+        run: ruby layers/tests/release_coverage_test.rb
+
       - name: Test the autobumper changelog script
         run: ruby layers/tests/autobumper_changelog_test.rb
 

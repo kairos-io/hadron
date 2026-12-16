@@ -139,8 +139,9 @@ def recipe(layer, target_definition)
 end
 
 # True when image:tag is published for every platform and every one carries
-# the expected recipe label.
-def published?(ref, platforms, expected)
+# the expected recipe label. Without one, when it is published for every
+# platform, whatever it was built from (scripts/release-coverage.rb).
+def published?(ref, platforms, expected = nil)
   out, _err, status = Open3.capture3("docker", "buildx", "imagetools", "inspect", ref, "--format", "{{json .Image}}")
   return false unless status.success?
 
@@ -149,7 +150,10 @@ def published?(ref, platforms, expected)
   return false unless images.is_a?(Hash)
 
   platforms.all? do |platform|
-    images.dig(platform, "config", "Labels", RECIPE_LABEL) == expected
+    config = images.dig(platform, "config")
+    next false unless config
+
+    expected.nil? || config.dig("Labels", RECIPE_LABEL) == expected
   end
 rescue JSON::ParserError
   false
