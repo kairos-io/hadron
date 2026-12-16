@@ -158,6 +158,20 @@ class LayerMatrixTest < Minitest::Test
     assert_equal 4, o.fetch("build_matrix").count { |j| j["layer"] == "drbd" }
   end
 
+  # A release that goes back to an older kernel puts that kernel first in
+  # kernels.yaml. The plain tag is for whoever runs the newest Hadron release,
+  # so it follows the first entry of the file, not the highest kernel version,
+  # and it is the same build docker-bake.hcl gives the plain tag to.
+  def test_plain_tag_follows_the_newest_release_not_the_highest_kernel
+    File.write(File.join(@dir, "kernels.yaml"), "- {hadron: v0.8.2, kernel: 7.3.7}\n- {hadron: v0.8.1, kernel: 7.3.8}\n")
+    out, status, o = matrix
+    assert status.success?, out
+    aliases = o.fetch("build_matrix").select { |j| j["layer"] == "drbd" }.to_h { |j| [j["kernel"], j["alias"]] }
+    assert_equal({ "7.3.7" => true, "7.3.8" => false }, aliases)
+    merged = o.fetch("merge_matrix").select { |j| j["layer"] == "drbd" }.to_h { |j| [j["kernel"], j["alias"]] }
+    assert_equal({ "7.3.7" => true, "7.3.8" => false }, merged)
+  end
+
   # An image published for one architecture only is incomplete and rebuilt.
   def test_incomplete_image_is_rebuilt
     _, _, o = matrix

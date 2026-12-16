@@ -8,8 +8,9 @@
 # architecture. A kernel-module layer, one named in KERNEL_LAYERS of
 # docker-bake.hcl, is built once per architecture and per kernel it builds
 # for, and each build is published as <version>-k<kernel>. The build for the
-# newest of those kernels is also published as the plain <version>, so a
-# reference without the suffix keeps working.
+# kernel of the newest Hadron release, the first entry of kernels.yaml the
+# layer builds for, is also published as the plain <version>, so a reference
+# without the suffix keeps working.
 #
 # A layer that ships no kernel module is built on every run: the per-layer
 # cache makes an unchanged one cheap. A kernel build is not, with up to four
@@ -191,9 +192,13 @@ def main
 
   kernel_layers.each do |layer, range|
     version = software_version(layer)
+    # In the order of kernels.yaml, newest Hadron release first. The first one
+    # takes the plain tag, the same build kernel_tags() in docker-bake.hcl
+    # gives it to. That is not always the highest kernel version: a release
+    # that goes back to an older kernel puts the older kernel first.
+    order = kernels.map { |k| k["version"] }
     own = kernel_targets.select { |_, t| t["context"] == layer }
-                        .sort_by { |_, t| Gem::Version.new(t.dig("labels", KERNEL_LABEL)) }
-                        .reverse
+                        .sort_by { |_, t| order.index(t.dig("labels", KERNEL_LABEL)) || order.length }
 
     built_for = own.map { |_, t| t.dig("labels", KERNEL_LABEL) }
     kernels.each do |k|
