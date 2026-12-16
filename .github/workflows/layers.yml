@@ -100,6 +100,11 @@ jobs:
     needs: discover
     # A hung build would hold a big VM for the six hours GitHub allows.
     timeout-minutes: 60
+    # A kernel build signs its modules. Outside a pull request it signs them
+    # with the release key, a secret of this environment, which only main may
+    # use. Every other job runs in no environment.
+    # See files/kernel/module-signing/README.md.
+    environment: ${{ github.event_name != 'pull_request' && matrix.kernel != '' && 'module-signing' || '' }}
     permissions:
       contents: read
       packages: write
@@ -117,6 +122,19 @@ jobs:
       - name: Write the kernel list for bake
         working-directory: layers
         run: ruby scripts/kernels.rb override
+
+      # A Hadron kernel loads a module under Secure Boot only when the module
+      # is signed with the key that kernel trusts. Outside a pull request that
+      # is the release key, and the step fails without it: a published module
+      # is never signed with the public CI key. A pull request signs with the
+      # CI key and publishes nothing.
+      - name: Select the kernel module signing key
+        id: modsign
+        if: matrix.kernel != ''
+        uses: ./.github/actions/module-signing-key
+        with:
+          key: ${{ github.event_name != 'pull_request' && secrets.MODULE_SIGNING_KEY || '' }}
+          required: ${{ github.event_name != 'pull_request' }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -136,8 +154,15 @@ jobs:
       # source: layers runs bake in that directory of the checkout, so it reads
       # the docker-bake.override.json written above. The default, a Git
       # context, would not see it.
+      #
+      # For a kernel build the test boots the kernel of the matching Hadron
+      # release in QEMU and loads the module into it, see
+      # layers/scripts/kernel-load-test/README.md. MODULE_SIGNING_CERT_FPR and
+      # the secret are empty for every other layer.
       - name: Smoke test ${{ matrix.id }} (${{ matrix.arch }})
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        env:
+          MODULE_SIGNING_CERT_FPR: ${{ steps.modsign.outputs.fingerprint }}
         with:
           source: layers
           targets: ${{ matrix.target }}
@@ -147,6 +172,7 @@ jobs:
             *.output=type=cacheonly
             *.platform=linux/${{ matrix.arch }}
             *.cache-from=type=gha,scope=layers-${{ matrix.id }}-${{ matrix.arch }}
+            ${{ matrix.kernel != '' && format('*.secrets=id=module-signing-key,src={0}', steps.modsign.outputs.file) || '' }}
 
       # Build the release image for this single arch. On push it is pushed by
       # digest (untagged) for the merge job; on pull_request it is only built.
@@ -155,6 +181,8 @@ jobs:
       - name: Build ${{ matrix.id }} (${{ matrix.arch }})
         id: build
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        env:
+          MODULE_SIGNING_CERT_FPR: ${{ steps.modsign.outputs.fingerprint }}
         with:
           source: layers
           targets: ${{ matrix.target }}
@@ -166,6 +194,7 @@ jobs:
             *.cache-from=type=gha,scope=layers-${{ matrix.id }}-${{ matrix.arch }}
             *.cache-to=type=gha,scope=layers-${{ matrix.id }}-${{ matrix.arch }},mode=max
             ${{ matrix.recipe != '' && format('{0}.labels.io.kairos.hadron.layer.recipe={1}', matrix.target, matrix.recipe) || '' }}
+            ${{ matrix.kernel != '' && format('*.secrets=id=module-signing-key,src={0}', steps.modsign.outputs.file) || '' }}
 
       - name: Export digest
         if: github.event_name != 'pull_request'

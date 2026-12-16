@@ -5,9 +5,15 @@
 # under /usr/lib/modules/$(KERNELRELEASE)/updates/. Unlike DRBD there is no
 # in-tree ZFS, so updates/ only keeps the layout consistent across layers.
 #
-# HADRON_TOOLCHAIN_VERSION has a default for standalone builds; CI supplies it
-# from docker-bake.hcl. The consumer must run a Hadron release whose kernel
-# matches this toolchain.
+# A kernel module is tied to the exact kernel it is built against, so three
+# build arguments name one Hadron release and must agree:
+#   HADRON_TOOLCHAIN_VERSION  the hadron-toolchain image the module is built in
+#   HADRON_VERSION            the hadron image the module is tested on
+#   KERNEL_VERSION            the kernel of that release
+# CI supplies them from docker-bake.hcl and kernels.yaml. The defaults are for
+# a standalone build and are not kept current. The consumer must run that
+# Hadron release, with the default kernel: the hadron-cloud kernel has the
+# same release string and another configuration, and refuses this module.
 #
 # CI builds this layer once per kernel of kernels.yaml
 # that the pinned OpenZFS release supports. Each release declares the newest
@@ -20,12 +26,26 @@
 # support, build your own from a newer OpenZFS release or from master:
 #     docker build --build-arg HADRON_TOOLCHAIN_VERSION=<hadron version> \
 #                  --build-arg HADRON_VERSION=<hadron version> \
+#                  --build-arg KERNEL_VERSION=<kernel of that hadron version> \
 #                  --build-arg ZFS_VERSION=<release that supports it> zfs
+#
+# ZFS_VERSION stays the first *_VERSION argument with a default: the image is
+# tagged with it (scripts/layer-matrix.rb).
 ARG ZFS_VERSION=2.4.5
 ARG TIRPC_VERSION=1.3.6
 ARG TIRPC_SHA256=bbd26a8f0df5690a62a47f6aa30f797f3ef8d02560d1bc449a83066b5a1d3508
 ARG HADRON_TOOLCHAIN_VERSION=v0.8.1
 ARG HADRON_VERSION=v0.8.1
+ARG KERNEL_VERSION=7.3.8
+# Where Hadron republishes the sources it builds from, see sources.yaml at the
+# root of this repository.
+ARG SOURCES_REPO=ghcr.io/kairos-io/hadron-sources
+# The image the load test takes a static busybox and QEMU from.
+ARG LOAD_TEST_IMAGE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+
+# The kernel source, the same tarball the Hadron kernel of this release was
+# built from, checksum and all: Hadron takes it from this image too.
+FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION} AS linux-download
 
 FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS zfs-source
 ARG ZFS_VERSION=2.4.5
@@ -40,6 +60,7 @@ RUN curl -fL "https://github.com/openzfs/zfs/releases/download/zfs-${ZFS_VERSION
 
 # ── Kernel module ───────────────────────────────────────────────────────────
 FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS module-builder
+ARG KERNEL_VERSION
 ARG TARGETARCH
 WORKDIR /build
 
@@ -52,25 +73,67 @@ RUN case "${TARGETARCH}" in \
       *) echo "unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
     esac
 
-RUN kver=$(cat /usr/share/kernel-misc/kernel-version) && series="v$(echo "${kver}" | cut -d. -f1).x" && \
-    curl -fL "https://cdn.kernel.org/pub/linux/kernel/${series}/linux-${kver}.tar.xz" -o linux.tar.xz
+# The source must be the one of the toolchain's kernel. A build that passes
+# HADRON_TOOLCHAIN_VERSION without the KERNEL_VERSION of that release stops
+# here instead of compiling against the wrong tree.
+RUN kver=$(cat /usr/share/kernel-misc/kernel-version) && \
+    if [ "${kver}" != "${KERNEL_VERSION}" ]; then \
+      echo "this hadron-toolchain image builds kernel ${kver}, but KERNEL_VERSION is ${KERNEL_VERSION}: pass --build-arg KERNEL_VERSION=${kver}" >&2; \
+      exit 1; \
+    fi
+
+COPY --from=linux-download /sources/downloads/linux.tar.xz linux.tar.xz
 RUN tar -xf linux.tar.xz && rm linux.tar.xz && mv linux-* linux
 WORKDIR /build/linux
-# Same as the drbd layer: the module is unsigned and the base kernel does not
-# enforce signatures, so signing is disabled in the build tree only.
+# Same as the drbd layer: the build tree uses the kernel's own configuration,
+# unchanged, so the module is compiled against the structures the running
+# kernel has. Module signing stays on in it: `modules_prepare` builds
+# scripts/sign-file and needs no key.
 RUN cp /usr/share/kernel-misc/kernel-config .config && \
-    ./scripts/config --disable MODULE_SIG --disable MODULE_SIG_ALL --disable MODULE_SIG_FORCE && \
     ARCH="$(cat /karch)" make -s olddefconfig && \
     ARCH="$(cat /karch)" make -s -j"$(nproc)" modules_prepare && \
     cp /usr/share/kernel-misc/Module.symvers .
 
 COPY --from=zfs-source /build/zfs /build/zfs
 WORKDIR /build/zfs
-RUN kver=$(cat /usr/share/kernel-misc/kernel-release) && \
-    ARCH="$(cat /karch)" ./configure --with-config=kernel \
+RUN ARCH="$(cat /karch)" ./configure --with-config=kernel \
       --with-linux=/build/linux --with-linux-obj=/build/linux && \
-    ARCH="$(cat /karch)" make -s -j"$(nproc)" -C module && \
-    ARCH="$(cat /karch)" make -C module install DESTDIR=/dest INSTALL_MOD_DIR=updates KERNELRELEASE="${kver}"
+    ARCH="$(cat /karch)" make -s -j"$(nproc)" -C module
+
+# Install, and sign when a key is given, the same way as the drbd layer, which
+# explains it: the key is the build secret module-signing-key,
+# MODULE_SIGNING_CERT_FPR is the sha256 of its certificate, and without a key
+# the modules are installed unsigned. The kernel's modules_install signs each
+# module before it compresses it, and carries on when signing an out-of-tree
+# module fails, so the signer of every installed module is checked afterwards.
+ARG MODULE_SIGNING_CERT_FPR=
+RUN --mount=type=secret,id=module-signing-key \
+    kver=$(cat /usr/share/kernel-misc/kernel-release) && \
+    key=/run/secrets/module-signing-key && \
+    if [ -s "${key}" ]; then \
+      fpr=$(openssl x509 -in "${key}" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f') && \
+      if [ "${fpr}" != "${MODULE_SIGNING_CERT_FPR}" ]; then \
+        echo "the module signing key has certificate sha256 ${fpr}, but MODULE_SIGNING_CERT_FPR is '${MODULE_SIGNING_CERT_FPR}'" >&2; \
+        exit 1; \
+      fi && \
+      serial=$(openssl x509 -in "${key}" -noout -serial | cut -d= -f2) && \
+      openssl x509 -in "${key}" -outform DER -out /build/linux/certs/signing_key.x509 && \
+      ARCH="$(cat /karch)" make -C module install DESTDIR=/dest INSTALL_MOD_DIR=updates KERNELRELEASE="${kver}" CONFIG_MODULE_SIG_KEY="${key}" && \
+      find "/dest/lib/modules/${kver}/updates" -name '*.ko*' > /tmp/installed-modules && \
+      test -s /tmp/installed-modules && \
+      while read -r ko; do \
+        signer=$(modinfo -F sig_key "${ko}" | tr -d ':') && \
+        if [ "${signer}" != "${serial}" ]; then \
+          echo "${ko} is signed by '${signer}', expected the certificate with serial ${serial}" >&2; \
+          exit 1; \
+        fi; \
+      done < /tmp/installed-modules; \
+    elif [ -n "${MODULE_SIGNING_CERT_FPR}" ]; then \
+      echo "MODULE_SIGNING_CERT_FPR is set but no module-signing-key secret was passed" >&2; \
+      exit 1; \
+    else \
+      ARCH="$(cat /karch)" make -C module install DESTDIR=/dest INSTALL_MOD_DIR=updates KERNELRELEASE="${kver}" CONFIG_MODULE_SIG_ALL=; \
+    fi
 
 # ── libtirpc (build-time only) ──────────────────────────────────────────────
 # libnvpair uses XDR from Sun RPC, which musl lacks and the toolchain does not
@@ -141,23 +204,60 @@ FROM scratch AS default
 COPY --from=module-builder /dest/lib/modules/ /usr/lib/modules/
 COPY --from=merge /dest/ /
 
+# ── Load test ───────────────────────────────────────────────────────────────
+# The module cannot be inserted into the kernel of the machine that builds it,
+# so the kernel of the Hadron release is booted under QEMU and the module is
+# inserted there, see scripts/kernel-load-test/README.md. The scripts come
+# from the bake context `kernel-load-test`; a build without bake passes
+#   --build-context kernel-load-test=../scripts/kernel-load-test
+FROM ${LOAD_TEST_IMAGE} AS load-test-busybox
+# Alpine drops a package version from its repository when a newer one
+# replaces it, so a pinned version stops building. The image is pinned by
+# digest instead.
+# hadolint ignore=DL3018
+RUN apk add --no-cache busybox-static
+
+# What a user of the layer builds: the Hadron image with the layer on top.
+FROM ghcr.io/kairos-io/hadron:${HADRON_VERSION} AS load-test-image
+COPY --from=default / /
+COPY --from=load-test-busybox /bin/busybox.static /load-test/root/bin/busybox
+# hadolint ignore=DL3022
+COPY --from=kernel-load-test init /load-test/root/init
+# hadolint ignore=DL3022
+COPY --from=kernel-load-test prepare.sh /load-test/prepare.sh
+RUN sh /load-test/prepare.sh zfs
+
+# QEMU runs on the machine that builds, whatever the target architecture.
+FROM --platform=${BUILDPLATFORM} ${LOAD_TEST_IMAGE} AS load-test
+ARG ZFS_VERSION
+ARG TARGETARCH
+# hadolint ignore=DL3018
+RUN apk add --no-cache qemu-system-x86_64 qemu-system-aarch64
+WORKDIR /load-test
+COPY --from=load-test-image /load-test/out/ ./
+# hadolint ignore=DL3022
+COPY --from=kernel-load-test boot.sh ./
+RUN sh boot.sh "${TARGETARCH}" "zfs=${ZFS_VERSION}"
+
 # Smoke-test on the Hadron base image rather than the toolchain: the toolchain
 # lacks libucontext, which the base image's libudev needs, so zpool and zfs
-# only run here. The module cannot be loaded (the CI kernel is not Hadron's),
-# so it is checked statically. Its kernel comes from the layer, not from the
-# base: HADRON_TOOLCHAIN_VERSION and HADRON_VERSION are bumped by different
-# bots, and while they disagree the dependency checks are skipped instead of
-# failing both bump PRs.
+# only run here. The load test above covers the kernel side, on the kernel of
+# this base image, so HADRON_TOOLCHAIN_VERSION and HADRON_VERSION have to name
+# the same release; docker-bake.hcl sets both from one kernels.yaml entry.
+# The static checks below keep the module's kernel from the layer, and skip
+# the dependency check when the base runs another kernel, which the load test
+# has refused by then.
 #
 # KERNEL_VERSION is the kernel docker-bake.hcl labels and tags this build with.
 # The module must have been built for it, so a KERNELS entry that names the
-# wrong Hadron release fails here. A standalone build that does not pass it
-# skips the check.
+# wrong Hadron release fails here.
 FROM ghcr.io/kairos-io/hadron:${HADRON_VERSION} AS test
 ARG KERNEL_VERSION
 COPY --from=default /usr/lib/modules/ /tmp/layer-modules/
 COPY --from=default / /
+COPY --from=load-test /load-test/result /tmp/load-test-result
 RUN set -eux; \
+    cat /tmp/load-test-result; \
     kver=$(ls /tmp/layer-modules); \
     if [ -n "${KERNEL_VERSION}" ]; then \
       case "${kver}" in "${KERNEL_VERSION}"|"${KERNEL_VERSION}"[-+]*) ;; *) echo "module built for ${kver}, expected kernel ${KERNEL_VERSION}" >&2; exit 1 ;; esac; \

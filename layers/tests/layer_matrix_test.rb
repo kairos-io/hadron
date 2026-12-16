@@ -89,9 +89,25 @@ class LayerMatrixTest < Minitest::Test
     [out, status, outputs]
   end
 
-  def publish(ref, recipe, platforms: %w[linux/amd64 linux/arm64])
-    image = platforms.to_h { |p| [p, { "config" => { "Labels" => { "io.kairos.hadron.layer.recipe" => recipe } } }] }
+  def publish(ref, recipe, platforms: %w[linux/amd64 linux/arm64], signer: nil)
+    labels = { "io.kairos.hadron.layer.recipe" => recipe }
+    labels["io.kairos.hadron.layer.module-signer"] = signer if signer
+    image = platforms.to_h { |p| [p, { "config" => { "Labels" => labels } }] }
     File.write(File.join(@dir, "published", ref.tr("/", "_")), JSON.generate(image))
+  end
+
+  # Rewrites the bake fixture the way bake prints the kernel builds when
+  # MODULE_SIGNING_CERT_FPR is set to fingerprint, or is empty.
+  def sign_with(fingerprint)
+    file = File.join(@dir, "bake.json")
+    bake = JSON.parse(File.read(file))
+    bake.fetch("target").each_value do |t|
+      next unless t.dig("labels", "io.kairos.hadron.layer.kernel-version")
+
+      t["args"]["MODULE_SIGNING_CERT_FPR"] = fingerprint
+      t["labels"]["io.kairos.hadron.layer.module-signer"] = fingerprint.empty? ? "none" : fingerprint
+    end
+    File.write(file, JSON.generate(bake))
   end
 
   def recipe_of(build, id)
@@ -170,6 +186,31 @@ class LayerMatrixTest < Minitest::Test
     assert_equal({ "7.3.7" => true, "7.3.8" => false }, aliases)
     merged = o.fetch("merge_matrix").select { |j| j["layer"] == "drbd" }.to_h { |j| [j["kernel"], j["alias"]] }
     assert_equal({ "7.3.7" => true, "7.3.8" => false }, merged)
+  end
+
+  # The signing key is not in the recipe: a pull request signs with the CI key
+  # and main with the release key, and both must find the same published build.
+  def test_signing_key_is_not_part_of_the_recipe
+    sign_with("")
+    _, _, o = matrix
+    unsigned = recipe_of(o.fetch("build_matrix"), "drbd-k7.3.8")
+    sign_with("ab" * 32)
+    _, _, o = matrix
+    assert_equal unsigned, recipe_of(o.fetch("build_matrix"), "drbd-k7.3.8")
+  end
+
+  # A build published under another key is left alone. A kernel trusts the key
+  # its own release was signed with, so after a change of the release key the
+  # builds for the older kernels must stay as they are.
+  def test_build_published_under_another_key_is_not_rebuilt
+    sign_with("ab" * 32)
+    _, _, o = matrix
+    build = o.fetch("build_matrix")
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.8", recipe_of(build, "drbd-k7.3.8"), signer: "ab" * 32)
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.7", recipe_of(build, "drbd-k7.3.7"), signer: "cd" * 32)
+
+    _, _, o = matrix
+    assert_empty o.fetch("build_matrix").select { |j| j["layer"] == "drbd" }
   end
 
   # An image published for one architecture only is incomplete and rebuilt.

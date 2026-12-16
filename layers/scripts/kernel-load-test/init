@@ -1,0 +1,33 @@
+#!/bin/busybox sh
+# PID 1 of the kernel module load test, see README.md in this directory.
+# Inserts the modules of /modules in order and reports what the kernel did
+# with them on the console, where boot.sh reads it.
+bb=/bin/busybox
+$bb mount -t proc proc /proc
+$bb mount -t sysfs sys /sys
+echo "LOAD-TEST kernel=$($bb uname -r)"
+echo "LOAD-TEST cmdline=$($bb cat /proc/cmdline)"
+failed=0
+for module in /modules/*; do
+  if $bb insmod "$module"; then
+    echo "LOAD-TEST insmod ok ${module##*/}"
+  else
+    echo "LOAD-TEST insmod FAILED ${module##*/}"
+    failed=1
+  fi
+done
+while read -r name; do
+  if [ -d "/sys/module/${name}" ]; then
+    echo "LOAD-TEST loaded ${name} version=$($bb cat "/sys/module/${name}/version" 2>/dev/null)"
+  else
+    echo "LOAD-TEST missing ${name}"
+    failed=1
+  fi
+done < /module-names
+echo "LOAD-TEST tainted=$($bb cat /proc/sys/kernel/tainted)"
+if [ "$failed" = 0 ]; then
+  echo "LOAD-TEST result=pass"
+else
+  echo "LOAD-TEST result=fail"
+fi
+$bb poweroff -f

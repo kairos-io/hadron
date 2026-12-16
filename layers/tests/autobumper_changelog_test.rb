@@ -30,6 +30,21 @@ class LayersAutobumperChangelogTest < Minitest::Test
     assert_equal [bump("FWUPD_VERSION", "2.0.1", "2.0.2")], parse_bumps(diff)
   end
 
+  # drbd/Dockerfile pins the checksum of each tarball next to its version. The
+  # bump is the version: the checksum that moves with it is not listed.
+  def test_a_checksum_is_not_a_bump
+    diff = <<~DIFF
+      --- a/drbd/Dockerfile
+      +++ b/drbd/Dockerfile
+      @@ -25,2 +25,2 @@
+      -ARG DRBD_VERSION=9.3.5
+      -ARG DRBD_SHA256=9153b96feb3c9e47ad3de31c2eb0f8b5f6ae0486ff6fcad55a3738cb75831ea1
+      +ARG DRBD_VERSION=9.3.6
+      +ARG DRBD_SHA256=0000000000000000000000000000000000000000000000000000000000000000
+    DIFF
+    assert_equal [bump("DRBD_VERSION", "9.3.5", "9.3.6")], parse_bumps(diff)
+  end
+
   def test_hcl_default_is_a_bump_only_for_a_manifest_variable
     diff = <<~DIFF
       --- a/docker-bake.hcl

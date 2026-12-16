@@ -8,9 +8,12 @@
 #
 #   ruby layers/tests/layers_policy_test.rb
 #
-# It reads YAML and HCL text only: no docker, no network.
+# It reads YAML and HCL text only: no docker, no network. The shell sources
+# of the bump manifests are run, with their downloads stubbed out.
 
 require "minitest/autorun"
+require "open3"
+require "tmpdir"
 require "yaml"
 
 class LayersPolicyTest < Minitest::Test
@@ -96,6 +99,116 @@ class LayersPolicyTest < Minitest::Test
     end
     BAKE.scan(/kernels_for\("([^"]+)"\)/).flatten.uniq.each do |layer|
       assert_includes kernel_layers, layer, "target '#{layer}' builds per kernel but is not in KERNEL_LAYERS"
+    end
+  end
+
+  # ---- A kernel module that is published loads where it is meant to.
+
+  # A module that builds is not a module that loads. Each kernel build is
+  # booted on the Hadron release it is for (scripts/kernel-load-test), so its
+  # target has to hand the Dockerfile that release and the test scripts.
+  def test_kernel_layers_are_load_tested_on_their_hadron_release
+    kernel_layers.each do |layer|
+      body = targets.fetch(layer)
+      ["HADRON_VERSION           = k.hadron", 'kernel-load-test = "scripts/kernel-load-test"'].each do |want|
+        assert_includes body, want, "kernel-module layer '#{layer}' is not load tested: its target lacks #{want}"
+      end
+      dockerfile = File.read(File.join(LAYERS, layer, "Dockerfile"))
+      assert_match(/^RUN sh boot\.sh "\$\{TARGETARCH\}" /, dockerfile, "#{layer}/Dockerfile does not boot the module")
+      assert_match(%r{^COPY --from=load-test /load-test/result }, dockerfile,
+                   "the test stage of #{layer}/Dockerfile must depend on the load test, or the test target skips it")
+    end
+  end
+
+  # A Hadron kernel under Secure Boot loads only modules signed with the key
+  # it trusts, so each kernel build signs with the key it is given and its
+  # build tree keeps the kernel's own signing settings.
+  def test_kernel_layers_sign_their_modules
+    kernel_layers.each do |layer|
+      assert_includes targets.fetch(layer), "MODULE_SIGNING_CERT_FPR  = MODULE_SIGNING_CERT_FPR",
+                      "kernel-module layer '#{layer}' does not get the signing key fingerprint"
+      dockerfile = File.read(File.join(LAYERS, layer, "Dockerfile"))
+      assert_includes dockerfile, "--mount=type=secret,id=module-signing-key", "#{layer}/Dockerfile does not read the signing key"
+      refute_match(/--disable\s+MODULE_SIG/, dockerfile, "#{layer}/Dockerfile must not switch module signing off")
+    end
+  end
+
+  # The kernel source comes from the image Hadron republishes it as, checked
+  # there, and not from kernel.org at build time.
+  def test_kernel_layers_take_the_kernel_source_from_hadron_sources
+    kernel_layers.each do |layer|
+      dockerfile = File.read(File.join(LAYERS, layer, "Dockerfile"))
+      assert_includes dockerfile, "FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION} AS linux-download"
+      refute_match(/kernel\.org/, dockerfile.gsub(/^\s*#.*$/, ""), "#{layer}/Dockerfile downloads from kernel.org")
+    end
+  end
+
+  # Outside a pull request a kernel build is published, so it must be signed
+  # with the release key and never with the public CI key.
+  def test_published_kernel_builds_need_the_release_key
+    build = workflow("layers.yml").dig("jobs", "build")
+    assert_equal "${{ github.event_name != 'pull_request' && matrix.kernel != '' && 'module-signing' || '' }}", build["environment"]
+    select = build["steps"].find { |s| s["uses"] == "./.github/actions/module-signing-key" }
+    refute_nil select, "the build job of layers.yml does not select a module signing key"
+    assert_equal "matrix.kernel != ''", select["if"]
+    assert_equal "${{ github.event_name != 'pull_request' }}", select.dig("with", "required")
+    assert_equal "${{ github.event_name != 'pull_request' && secrets.MODULE_SIGNING_KEY || '' }}", select.dig("with", "key")
+    bakes = build["steps"].select { |s| s["uses"].to_s.start_with?("docker/bake-action@") }
+    assert_equal 2, bakes.length
+    bakes.each do |step|
+      assert_equal "${{ steps.modsign.outputs.fingerprint }}", step.dig("env", "MODULE_SIGNING_CERT_FPR"), step["name"]
+      assert_includes step.dig("with", "set"), "*.secrets=id=module-signing-key,src={0}", step["name"]
+    end
+  end
+
+  # ---- The bump manifests.
+
+  def manifests
+    Dir.glob(File.join(LAYERS, "updatecli.d", "*.yaml")).sort.to_h { |f| [File.basename(f, ".yaml"), YAML.safe_load_file(f)] }
+  end
+
+  # updatecli takes what a shell source prints as the new value. A source that
+  # prints something after a failed download, the checksum of an empty file
+  # say, writes it into the Dockerfile. Run each one with git, curl and wget
+  # replaced by stubs that fail: it has to fail too, and print nothing.
+  def test_shell_sources_fail_when_the_download_fails
+    Dir.mktmpdir("layers-policy") do |bin|
+      %w[git curl wget].each do |tool|
+        File.write(File.join(bin, tool), "#!/bin/sh\nexit 1\n")
+        File.chmod(0o755, File.join(bin, tool))
+      end
+      count = 0
+      manifests.each do |name, manifest|
+        manifest.fetch("sources", {}).each do |source, definition|
+          next unless definition["kind"] == "shell"
+
+          command = definition.dig("spec", "command").gsub(/\{\{[^}]*\}\}/, "0.0.0")
+          out, status = Open3.capture2({ "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, "sh", "-c", command, err: File::NULL)
+          count += 1
+          refute status.success?, "updatecli.d/#{name}.yaml source #{source} exits 0 when its download fails"
+          assert_empty out, "updatecli.d/#{name}.yaml source #{source} prints a value when its download fails"
+        end
+      end
+      assert_operator count, :>=, 3, "found #{count} shell sources in layers/updatecli.d, expected the zfs and drbd ones at least"
+    end
+  end
+
+  # A Dockerfile that pins FOO_SHA256 next to FOO_VERSION fails its build when
+  # only the version is bumped, so a manifest that bumps one bumps the other.
+  def test_a_bumped_version_takes_its_checksum_along
+    manifests.each do |name, manifest|
+      targets = manifest.fetch("targets", {}).values.select { |t| t["kind"] == "dockerfile" }
+      targets.each do |target|
+        matcher = target.dig("spec", "instruction", "matcher").to_s
+        next unless matcher.end_with?("_VERSION")
+
+        file = target.dig("spec", "file")
+        checksum = matcher.sub(/_VERSION\z/, "_SHA256")
+        next unless File.read(File.join(LAYERS, file)).match?(/^ARG #{checksum}=/)
+
+        assert(targets.any? { |t| t.dig("spec", "file") == file && t.dig("spec", "instruction", "matcher") == checksum },
+               "updatecli.d/#{name}.yaml bumps #{matcher} in #{file} but not #{checksum}, so the bump cannot build")
+      end
     end
   end
 

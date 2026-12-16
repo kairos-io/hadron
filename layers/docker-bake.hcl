@@ -52,6 +52,22 @@ variable "KERNEL_LAYERS" {
   }
 }
 
+# MODULE_SIGNING_CERT_FPR is the sha256 of the certificate of the key the
+# kernel-module layers sign their modules with, lower case hex, and empty for
+# unsigned modules. The key itself is the build secret module-signing-key:
+#
+#   key=../files/kernel/module-signing/ci-signing-key.pem
+#   MODULE_SIGNING_CERT_FPR=$(sh ../files/kernel/module-signing/module-signing-key.sh fingerprint $key) \
+#     docker buildx bake drbd --set "*.secrets=id=module-signing-key,src=$key"
+#
+# CI passes the release key on main and the public CI key on a pull request,
+# see .github/workflows/layers.yml. Only a module signed with the key its
+# kernel trusts loads under Secure Boot, and no released kernel trusts the CI
+# key.
+variable "MODULE_SIGNING_CERT_FPR" {
+  default = ""
+}
+
 variable "REGISTRY" {
   default = "ghcr.io/kairos-io/hadron-layers"
 }
@@ -119,13 +135,16 @@ function "kernel_target" {
 # Labels of one kernel build. A module binds to the exact kernel it was built
 # against (vermagic and symbol versions differ between patch releases), so
 # kernel-compat names that exact kernel, not a series. base.name is the
-# toolchain release of this kernel rather than HADRON_VERSION.
+# toolchain release of this kernel rather than HADRON_VERSION. module-signer
+# is the certificate the modules are signed with (MODULE_SIGNING_CERT_FPR), or
+# "none" for unsigned modules.
 function "kernel_labels" {
   params = [k]
   result = {
     "org.opencontainers.image.base.name"   = "ghcr.io/kairos-io/hadron-toolchain:${k.hadron}"
     "io.kairos.hadron.layer.kernel-compat"  = k.version
     "io.kairos.hadron.layer.kernel-version" = k.version
+    "io.kairos.hadron.layer.module-signer"  = MODULE_SIGNING_CERT_FPR != "" ? MODULE_SIGNING_CERT_FPR : "none"
   }
 }
 
@@ -190,16 +209,24 @@ target "fwupd" {
   tags      = ["${REGISTRY}/fwupd:${TAG}"]
 }
 
-# Built once per kernel of kernels_for("drbd"), see KERNEL_LAYERS.
+# Built once per kernel of kernels_for("drbd"), see KERNEL_LAYERS. Each build
+# is tested on the hadron base image of the same release as its toolchain, and
+# its `test` stage boots that release's kernel and loads the module
+# (scripts/kernel-load-test).
 target "drbd" {
   name       = kernel_target("drbd", k)
   matrix     = { k = kernels_for("drbd") }
   context    = "drbd"
   dockerfile = "Dockerfile"
   target     = "default"
+  contexts = {
+    kernel-load-test = "scripts/kernel-load-test"
+  }
   args = {
     HADRON_TOOLCHAIN_VERSION = k.hadron
+    HADRON_VERSION           = k.hadron
     KERNEL_VERSION           = k.version
+    MODULE_SIGNING_CERT_FPR  = MODULE_SIGNING_CERT_FPR
   }
   labels = merge(
     common_labels("drbd", "Out-of-tree DRBD 9 kernel module and drbd-utils", "official"),
@@ -218,10 +245,14 @@ target "zfs" {
   context    = "zfs"
   dockerfile = "Dockerfile"
   target     = "default"
+  contexts = {
+    kernel-load-test = "scripts/kernel-load-test"
+  }
   args = {
     HADRON_TOOLCHAIN_VERSION = k.hadron
     HADRON_VERSION           = k.hadron
     KERNEL_VERSION           = k.version
+    MODULE_SIGNING_CERT_FPR  = MODULE_SIGNING_CERT_FPR
   }
   labels = merge(
     common_labels("zfs", "OpenZFS kernel module and userspace tools", "official"),

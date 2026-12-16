@@ -24,6 +24,10 @@
 # rebuilds it for every kernel. A kernel outside a layer's range is reported
 # as a warning and not built.
 #
+# The modules of a kernel build are signed (MODULE_SIGNING_CERT_FPR in
+# docker-bake.hcl). The key is not part of the recipe, and a build published
+# under another key is not built again: see recipe.
+#
 # The kernel list is kernels.yaml and nothing else. Before it asks bake for the
 # targets, this writes docker-bake.override.json from it (scripts/kernels.rb),
 # so the per-kernel targets bake prints are the kernels of that file.
@@ -36,6 +40,8 @@
 #   RUNNERS              runner settings file (default runners.yaml)
 #   PUBLISHING           publishing settings file (default publishing.yaml)
 #   REBUILD              "true" builds every kernel build even when published
+#   MODULE_SIGNING_CERT_FPR  read by bake, not by this script: the sha256 of
+#                        the certificate the kernel builds must be signed with
 #   BAKE_PRINT_FILE      read `docker buildx bake --print` from this file, and
 #                        write no override
 #   BAKE_VARIABLES_FILE  read `docker buildx bake --list type=variables,format=json`
@@ -55,6 +61,11 @@ require_relative "kernels"
 
 RECIPE_LABEL = "io.kairos.hadron.layer.recipe"
 KERNEL_LABEL = "io.kairos.hadron.layer.kernel-version"
+# The certificate the modules of a kernel build are signed with, and the build
+# argument that carries it. docker-bake.hcl sets both from
+# MODULE_SIGNING_CERT_FPR, and the label is "none" for unsigned modules.
+SIGNER_LABEL = "io.kairos.hadron.layer.module-signer"
+SIGNER_ARG = "MODULE_SIGNING_CERT_FPR"
 ARCHES = %w[amd64 arm64].freeze
 
 def run(*cmd)
@@ -105,13 +116,25 @@ def deep_sort(value)
 end
 
 # Hash of every file in the layer directory and of the resolved bake target
-# without its tags (the tags say where the image goes, not what is in it).
+# without its tags (the tags say where the image goes, not what is in it) and
+# without the module signing key. The key is not the same on a pull request,
+# which signs with the public CI key, and on main, so with the key in it a
+# pull request would never find a published build and would build every
+# kernel again.
+#
+# The key of a published build is not compared with the key of this run
+# either. A kernel trusts the key its own release was signed with, so after a
+# change of the release key the builds for the older kernels are right as
+# they are, and a build under the new key would be one those kernels refuse.
 def recipe(layer, target_definition)
   digest = Digest::SHA256.new
   Dir.glob("#{layer}/**/*", File::FNM_DOTMATCH).select { |f| File.file?(f) }.sort.each do |file|
     digest << file << "\0" << File.binread(file) << "\0"
   end
-  digest << JSON.generate(deep_sort(target_definition.reject { |k, _| k == "tags" }))
+  definition = target_definition.reject { |k, _| k == "tags" }
+  definition["args"] = definition["args"].reject { |k, _| k == SIGNER_ARG } if definition["args"]
+  definition["labels"] = definition["labels"].reject { |k, _| k == SIGNER_LABEL } if definition["labels"]
+  digest << JSON.generate(deep_sort(definition))
   digest.hexdigest[0, 16]
 end
 

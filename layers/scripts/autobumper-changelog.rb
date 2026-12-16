@@ -104,6 +104,9 @@ end
 # Name and version a single changed line carries, or nil.
 def bump_line(text, file, hcl_vars, current_var = nil)
   if (match = text.match(/\AARG\s+([A-Z0-9_]+)=(.+)\z/))
+    # A pinned checksum moves with its version. It is not a bump of its own.
+    return nil if match[1].end_with?("_SHA256")
+
     [match[1], match[2]]
   elsif (match = text.match(/\A(?:-\s+)?uses:\s*([\w.-]+\/[\w.-]+(?:\/[\w.\/-]+)?)@(\S+)/))
     [match[1], match[2]]
