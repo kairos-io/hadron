@@ -156,7 +156,7 @@ class LayerMatrixTest < Minitest::Test
     assert status.success?, out
     assert_empty o.fetch("build_matrix").select { |j| j["layer"] == "drbd" }, "published drbd builds were rebuilt"
     assert_equal [{ "id" => "drbd-k7.3.8", "layer" => "drbd", "version" => "9.3.5", "kernel" => "7.3.8",
-                    "tag" => "9.3.5-k7.3.8", "alias" => true, "build" => false }],
+                    "tag" => "9.3.5-k7.3.8", "alias" => true, "build" => false, "arches" => 2 }],
                  o.fetch("merge_matrix").select { |j| j["layer"] == "drbd" }
     assert_match(/^::notice title=drbd 9\.3\.5-k7\.3\.7 is up to date::/, out)
   end

@@ -210,7 +210,7 @@ def main
                       "kernel" => "", "tag" => version, "alias" => false, "recipe" => "" }
     end
     merge_jobs << { "id" => layer, "layer" => layer, "version" => version, "kernel" => "",
-                    "tag" => version, "alias" => false, "build" => true }
+                    "tag" => version, "alias" => false, "build" => true, "arches" => ARCHES.length }
   end
 
   kernel_layers.each do |layer, range|
@@ -255,7 +255,7 @@ def main
       # already published, so it is set again on every run.
       if build || newest
         merge_jobs << { "id" => id, "layer" => layer, "version" => version, "kernel" => kernel,
-                        "tag" => tag, "alias" => newest, "build" => build }
+                        "tag" => tag, "alias" => newest, "build" => build, "arches" => ARCHES.length }
       end
     end
   end

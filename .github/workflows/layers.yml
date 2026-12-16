@@ -278,11 +278,17 @@ jobs:
 
   # Combine the per-arch digests of each build into one multi-arch tag.
   # Skipped on pull_request (nothing was pushed there).
+  #
+  # It runs when a build failed too, so one layer that does not build, or one
+  # kernel a layer does not build for, does not keep every other layer from
+  # being tagged. The entry of a failed build finds fewer digests than
+  # architectures and fails without tagging anything, and layers-ci below is
+  # red all the same.
   merge:
     name: Merge ${{ matrix.id }} manifest
     runs-on: ubuntu-latest
     needs: [discover, build]
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.discover.result == 'success' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -315,19 +321,30 @@ jobs:
 
       - name: Create multi-arch manifest
         if: matrix.build
-        working-directory: ${{ runner.temp }}/digests
         env:
           ALIAS: ${{ matrix.alias }}
+          ARCHES: ${{ matrix.arches }}
+          DIGESTS: ${{ runner.temp }}/digests
           LAYER: ${{ matrix.layer }}
           TAG: ${{ matrix.tag }}
           VERSION: ${{ matrix.version }}
           REGISTRY: ghcr.io/kairos-io/hadron-layers
         run: |
-          # One file per arch, named after the digest the build job pushed.
+          # One file per arch, named after the digest the build job pushed. A
+          # tag is multi-arch or it is not set: with a build missing, the tag
+          # keeps the image it had.
           sources=()
-          for digest in *; do
-            sources+=("$REGISTRY/$LAYER@sha256:$digest")
-          done
+          if [[ -d "$DIGESTS" ]]; then
+            for digest in "$DIGESTS"/*; do
+              if [[ -f "$digest" ]]; then
+                sources+=("$REGISTRY/$LAYER@sha256:${digest##*/}")
+              fi
+            done
+          fi
+          if [[ ${#sources[@]} -ne "$ARCHES" ]]; then
+            echo "::error title=${LAYER}:${TAG} is not published::found ${#sources[@]} of ${ARCHES} architecture builds, so a build of it failed. The tag is left as it was."
+            exit 1
+          fi
           # A kernel build is tagged <version>-k<kernel>. The newest kernel's
           # build is also tagged <version>, so a reference without the suffix
           # keeps working.
