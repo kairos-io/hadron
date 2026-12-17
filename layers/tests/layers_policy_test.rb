@@ -295,6 +295,21 @@ class LayersPolicyTest < Minitest::Test
     assert_equal "${{ steps.gaps.outputs.slack_text }}", slack.dig("env", "GAPS")
   end
 
+  # The canary builds against the `main` images, so it reads the kernel of the
+  # commit those images were built from (their revision label), not the kernel
+  # in the Dockerfile of main now: a kernel bump merged during a main build is
+  # in main already while the images still ship the old kernel.
+  def test_canary_reads_the_kernel_of_the_main_images
+    plan = workflow("layers-canary.yml").dig("jobs", "plan", "steps")
+    checkout = plan.first
+    assert_equal 0, checkout.dig("with", "fetch-depth"), "the commit of the images is not in a shallow clone"
+    read = plan.find { |s| s["id"] == "main" }
+    assert_includes read["run"], "org.opencontainers.image.revision"
+    assert_includes read["run"], "hadron-toolchain:main"
+    assert_includes read["run"], 'git show "${revision}:Dockerfile"'
+    refute_includes read["run"], "../Dockerfile", "the kernel is read from the Dockerfile of main, not of the images' commit"
+  end
+
   # ---- The bump manifests.
 
   def manifests

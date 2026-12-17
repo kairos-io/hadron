@@ -7,9 +7,10 @@ name: Test the layers against the Hadron main build
 #
 # This builds and load-tests the layers against the Hadron main build, whose
 # kernel no release has shipped yet, as soon as that build has published its
-# toolchain and base images (the `main` tags). It publishes nothing and
-# pushes nothing: it is the smoke test of layers.yml run for the kernel of
-# main, on amd64 only. It does nothing while main ships a kernel the layers
+# toolchain and base images (the `main` tags). The kernel is the one of the
+# commit those images were built from, which is not always the head of main.
+# It publishes nothing and pushes nothing: it is the smoke test of layers.yml
+# run for the kernel of main, on amd64 only. It does nothing while main ships a kernel the layers
 # are built for already (scripts/kernels.rb canary), so it runs after a kernel
 # bump and not after every merge. A manual run with `force` builds anyway,
 # for a change of the toolchain that keeps the kernel.
@@ -52,23 +53,40 @@ jobs:
       needed: ${{ steps.main.outputs.needed }}
       runner: ${{ steps.main.outputs.runner }}
     steps:
+      # The history, to read the Dockerfile of the commit the main images were
+      # built from.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0
           persist-credentials: false
 
+      # The kernel the layers are built against is the one in the `main` images,
+      # not the one in the Dockerfile of main now. A main build takes hours and
+      # a newer push waits for it, so a kernel bump merged during a build is
+      # in main already while the images the build publishes still ship the
+      # old kernel. Pairing that kernel with those images fails the build for
+      # a reason that is not real. The images say which commit they were built
+      # from (the revision label), so read the Dockerfile of that commit.
       - name: Read the kernel and decide
         id: main
         working-directory: layers
         env:
           FORCE: ${{ inputs.force }}
         run: |
-          kernel=$(sed -n 's/^ARG KERNEL_VERSION=\([0-9][0-9.]*\).*/\1/p' ../Dockerfile | head -1)
-          if [[ -z "$kernel" ]]; then
-            echo "::error::no ARG KERNEL_VERSION in the Dockerfile of main"
+          revision=$(docker buildx imagetools inspect ghcr.io/kairos-io/hadron-toolchain:main --format '{{json .Image}}' |
+            jq -r '(.config // .["linux/amd64"].config).Labels["org.opencontainers.image.revision"] // empty')
+          if [[ ! "$revision" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::hadron-toolchain:main has no org.opencontainers.image.revision label, so the commit it was built from is not known"
             exit 1
           fi
+          kernel=$(git show "${revision}:Dockerfile" | sed -n 's/^ARG KERNEL_VERSION=\([0-9][0-9.]*\).*/\1/p' | head -1)
+          if [[ -z "$kernel" ]]; then
+            echo "::error::no ARG KERNEL_VERSION in the Dockerfile of ${revision}, the commit hadron-toolchain:main was built from"
+            exit 1
+          fi
+          echo "hadron-toolchain:main was built from ${revision}, which ships kernel ${kernel}"
           ruby scripts/kernels.rb canary "$kernel"
           if [[ "$FORCE" == "true" ]]; then
             sed -i 's/^needed=.*/needed=true/' "$GITHUB_OUTPUT"
