@@ -11,7 +11,8 @@ source of truth; this page and the chart are regenerated from it by
 
 | date | sha | hadron | hadron-cloud | hadron-trusted | hadron-cloud-trusted |
 |---|---|--:|--:|--:|--:|
-| 2026-12-16 | [`63f7b6fc37b8`](https://github.com/kairos-io/hadron/commit/63f7b6fc37b8565fb4c88c3d66634e2e8919c711) | 223MB (+4B) | 117MB (+0B) | 193MB (+0B) | 87MB (-1B) |
+| 2026-12-17 | [`ad939f1f6a89`](https://github.com/kairos-io/hadron/commit/ad939f1f6a895cfd0eb6977527a707db989b64c2) | 223MB (-20KB) | 117MB (-1.6KB) | 193MB (-21KB) | 87MB (-2.0KB) |
+| 2026-12-16 | [`63f7b6fc37b8`](https://github.com/kairos-io/hadron/commit/63f7b6fc37b8565fb4c88c3d66634e2e8919c711) [`v0.8.2`](https://github.com/kairos-io/hadron/releases/tag/v0.8.2) | 223MB (+4B) | 117MB (+0B) | 193MB (+0B) | 87MB (-1B) |
 | 2026-12-16 | [`44f712b36109`](https://github.com/kairos-io/hadron/commit/44f712b36109afc189598c3164a74dc304d4d782) | 223MB (-3B) | 117MB (+0B) | 193MB (+0B) | 87MB (+0B) |
 | 2026-12-14 | [`e5f12007537d`](https://github.com/kairos-io/hadron/commit/e5f12007537d2a3d140d32911c0d4467badbda94) | 223MB (-1B) | 117MB (+0B) | 193MB (+0B) | 87MB (+0B) |
 | 2026-12-14 | [`6d81de1bc0aa`](https://github.com/kairos-io/hadron/commit/6d81de1bc0aa4dee672cfd92fa77ef0181406d7a) | 223MB (+0B) | 117MB (+0B) | 193MB (+0B) | 87MB (+0B) |
@@ -30,5 +31,4 @@ source of truth; this page and the chart are regenerated from it by
 | 2026-12-03 | [`85941fbc7171`](https://github.com/kairos-io/hadron/commit/85941fbc7171e418e28189c548f2616dcbff4d5a) | 223MB (+1B) | 117MB (+0B) | 193MB (-1B) | 87MB (+0B) |
 | 2026-12-02 | [`f77308279c65`](https://github.com/kairos-io/hadron/commit/f77308279c6577b9b0ab5481e178cab7a4263376) | 223MB (-1B) | 117MB (+0B) | 193MB (+1B) | 87MB (+0B) |
 | 2026-12-02 | [`c87275a0c7cb`](https://github.com/kairos-io/hadron/commit/c87275a0c7cbfc5a511b4512480f9964623e8f1a) | 223MB (+114B) | 117MB (+212B) | 193MB (+111B) | 87MB (+208B) |
-| 2026-12-02 | [`d4e87df6cb8d`](https://github.com/kairos-io/hadron/commit/d4e87df6cb8dfc71f8c2a4f4d6305a0b9f699191) | 223MB (+0B) | 117MB (-1B) | 193MB (+1B) | 87MB (+0B) |
 
