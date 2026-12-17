@@ -1339,3 +1339,31 @@ jobs:
             FIPS=no-fips
             ARCH=riscv64
             BUILD_ARCH=riscv64
+
+  # Tells Slack when a release build fails, like build-multiarch-images.yml
+  # does for the other architectures. It runs only for a release tag, not for
+  # main builds, and not when the run was cancelled. A dispatched run on a tag
+  # has no "failure" of its own, so this watches every job.
+  notify-release-failure:
+    name: Tell Slack the riscv64 release build failed
+    runs-on: ubuntu-latest
+    if: failure() && startsWith(github.ref, 'refs/tags/v')
+    needs: [populate-sources, stage0-riscv64, stage1-riscv64, coreutils-riscv64, findutils-riscv64, cmake-riscv64, tools-riscv64, kernel-riscv64, kernel-cloud-riscv64, userland-core-a-riscv64, userland-core-b-riscv64, userland-extra-riscv64, userland-image-a-riscv64, userland-image-b-riscv64, toolchain-riscv64, container-riscv64, hadron-bios-riscv64]
+    permissions:
+      contents: read
+    steps:
+      - name: Post to Slack
+        env:
+          SLACK_RELEASE_WEBHOOK: ${{ secrets.SLACK_RELEASE_WEBHOOK }}
+          TAG: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "${SLACK_RELEASE_WEBHOOK:-}" ]; then
+            echo "::warning::Hadron ${TAG} riscv64 release build failed: ${RUN_URL}"
+            exit 0
+          fi
+          if ! curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data "$(jq -n --arg t "Hadron \`${TAG}\` riscv64 release build failed." --arg u "${RUN_URL}" '{text:$t,url:$u}')" \
+            "${SLACK_RELEASE_WEBHOOK}"; then
+            echo "::warning::Slack post failed for ${TAG}"
+          fi
