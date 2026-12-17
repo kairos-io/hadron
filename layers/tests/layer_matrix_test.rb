@@ -137,7 +137,8 @@ class LayerMatrixTest < Minitest::Test
            "zfs 7.3.7 is its newest kernel, so it takes the plain tag, on the heavy runners")
 
     git = build.select { |j| j["id"] == "git" }
-    assert(git.all? { |j| j["kernel"] == "" && j["tag"] == "2.52.0" && j["recipe"] == "" }, "git is built as before")
+    assert(git.all? { |j| j["kernel"] == "" && j["tag"] == "2.52.0" && j["recipe"].length == 16 },
+           "git is built, tagged with its version, and carries its recipe")
 
     assert_match(/^::warning title=zfs skips kernel 7\.3\.8::/, out)
     assert_equal 4, o.fetch("merge_matrix").count { |j| j["build"] }
@@ -172,6 +173,61 @@ class LayerMatrixTest < Minitest::Test
 
     _, _, o = matrix
     assert_equal 4, o.fetch("build_matrix").count { |j| j["layer"] == "drbd" }
+  end
+
+  # A layer without kernel modules is skipped the same way: published for both
+  # architectures from the current recipe, it is not built and not merged.
+  def test_published_plain_layer_is_skipped
+    _, _, o = matrix
+    publish("ghcr.io/x/git:2.52.0", recipe_of(o.fetch("build_matrix"), "git"))
+
+    out, status, o = matrix
+    assert status.success?, out
+    assert_empty o.fetch("build_matrix").select { |j| j["layer"] == "git" }, "a published git was rebuilt"
+    assert_empty o.fetch("merge_matrix").select { |j| j["layer"] == "git" }
+    assert_equal 6, o.fetch("build_matrix").length, "the kernel-module layers are still built"
+    assert_match(/^::notice title=git 2\.52\.0 is up to date::/, out)
+  end
+
+  # A change to the layer directory changes the recipe, so the published image
+  # is built again.
+  def test_changed_plain_layer_is_rebuilt
+    _, _, o = matrix
+    publish("ghcr.io/x/git:2.52.0", recipe_of(o.fetch("build_matrix"), "git"))
+    File.write(File.join(@dir, "git/Dockerfile"), "# a fix\n", mode: "a")
+
+    _, _, o = matrix
+    assert_equal 2, o.fetch("build_matrix").count { |j| j["layer"] == "git" }
+    assert_equal 1, o.fetch("merge_matrix").count { |j| j["layer"] == "git" && j["build"] }
+  end
+
+  # An image published before the recipe label existed has none, so it is built
+  # once more, and a later run finds the label and leaves it alone.
+  def test_plain_layer_published_without_a_recipe_label_is_rebuilt
+    image = { "linux/amd64" => { "config" => { "Labels" => {} } }, "linux/arm64" => { "config" => { "Labels" => {} } } }
+    File.write(File.join(@dir, "published", "ghcr.io_x_git:2.52.0"), JSON.generate(image))
+
+    _, _, o = matrix
+    assert_equal 2, o.fetch("build_matrix").count { |j| j["layer"] == "git" }
+  end
+
+  # An image for one architecture only is incomplete.
+  def test_plain_layer_published_for_one_architecture_is_rebuilt
+    _, _, o = matrix
+    publish("ghcr.io/x/git:2.52.0", recipe_of(o.fetch("build_matrix"), "git"), platforms: %w[linux/amd64])
+
+    _, _, o = matrix
+    assert_equal 2, o.fetch("build_matrix").count { |j| j["layer"] == "git" }
+  end
+
+  # A layer directory with no bake target cannot be built: say so, rather than
+  # fail on a missing key.
+  def test_layer_without_a_bake_target_is_refused
+    FileUtils.mkdir_p(File.join(@dir, "htop"))
+    File.write(File.join(@dir, "htop/Dockerfile"), "ARG HTOP_VERSION=3.4.1\n")
+    out, status, = matrix
+    refute status.success?
+    assert_match(/no target named htop/, out)
   end
 
   # A release that goes back to an older kernel puts that kernel first in
@@ -222,10 +278,11 @@ class LayerMatrixTest < Minitest::Test
     assert_equal 2, o.fetch("build_matrix").count { |j| j["layer"] == "zfs" }
   end
 
-  def test_rebuild_forces_every_kernel_build
+  def test_rebuild_forces_every_build
     _, _, o = matrix
     build = o.fetch("build_matrix")
     publish("ghcr.io/x/drbd:9.3.5-k7.3.8", recipe_of(build, "drbd-k7.3.8"))
+    publish("ghcr.io/x/git:2.52.0", recipe_of(build, "git"))
 
     _, _, o = matrix("REBUILD" => "true")
     assert_equal 8, o.fetch("build_matrix").length

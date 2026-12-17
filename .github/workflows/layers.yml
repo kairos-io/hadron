@@ -24,14 +24,14 @@ on:
       - '.github/workflows/layers.yml'
   # A push run that failed or was cancelled leaves main unpublished until the
   # next merge. The schedule bounds that to a few days. A run with nothing new
-  # to do is close to free: unchanged layers hit the per-layer cache, and
-  # published kernel builds are skipped.
+  # to do is close to free: a build already published from the same recipe is
+  # skipped, so only a missing or changed layer is built.
   schedule:
     - cron: '0 4 * * 0,2,4'
   workflow_dispatch:
     inputs:
       rebuild:
-        description: Rebuild every kernel build of the kernel-module layers, even the ones already published from the same recipe
+        description: Rebuild every layer, even the ones already published from the same recipe
         type: boolean
         default: false
 
@@ -49,7 +49,7 @@ permissions:
 jobs:
   # Plan the builds: every layer directory once per arch, and every
   # kernel-module layer (KERNEL_LAYERS in layers/docker-bake.hcl) once per
-  # kernel of layers/kernels.yaml as well, skipping a kernel build already
+  # kernel of layers/kernels.yaml as well, skipping a build already
   # published from the same recipe. See layers/scripts/layer-matrix.rb.
   discover:
     name: Discover layers
@@ -179,7 +179,7 @@ jobs:
 
       # Build the release image for this single arch. On push it is pushed by
       # digest (untagged) for the merge job; on pull_request it is only built.
-      # A kernel build carries the recipe label the discover job compares to
+      # Every build carries the recipe label the discover job compares to
       # decide whether it needs building.
       - name: Build ${{ matrix.id }} (${{ matrix.arch }})
         id: build

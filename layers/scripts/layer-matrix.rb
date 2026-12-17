@@ -12,17 +12,17 @@
 # layer builds for, is also published as the plain <version>, so a reference
 # without the suffix keeps working.
 #
-# A layer that ships no kernel module is built on every run: the per-layer
-# cache makes an unchanged one cheap. A kernel build is not, with up to four
-# kernels per layer each preparing its own kernel tree, so a kernel build
-# whose tag is already published from the same recipe is skipped. The recipe
-# is a hash of the layer directory and of its resolved bake target, and the
-# build publishes it as the label io.kairos.hadron.layer.recipe. So a pair
-# (version, kernel) with no published image is built, a new kernel in KERNELS
-# (a new Hadron release) is built for every kernel-module layer, and a change
-# to the layer (a new upstream version, a bumped dependency, a fixed recipe)
-# rebuilds it for every kernel. A kernel outside a layer's range is reported
-# as a warning and not built.
+# A build whose tag is already published from the same recipe is skipped. The
+# recipe is a hash of the layer directory and of its resolved bake target, and
+# the build publishes it as the label io.kairos.hadron.layer.recipe. So a layer
+# whose image is not published is built, and a change to the layer (a new
+# upstream version, a bumped dependency, a fixed recipe) rebuilds it, for
+# every kernel when it is a kernel-module layer. A new kernel in KERNELS (a new
+# Hadron release) is built for every kernel-module layer, which matters most:
+# a kernel build is expensive, with up to four kernels per layer each
+# preparing its own kernel tree. A kernel outside a layer's range is reported
+# as a warning and not built. An image published before the label existed has
+# none, so it is built once more and carries the label from then on.
 #
 # The modules of a kernel build are signed (MODULE_SIGNING_CERT_FPR in
 # docker-bake.hcl). The key is not part of the recipe, and a build published
@@ -39,7 +39,7 @@
 #   KERNELS_FILE         kernel list (default kernels.yaml)
 #   RUNNERS              runner settings file (default runners.yaml)
 #   PUBLISHING           publishing settings file (default publishing.yaml)
-#   REBUILD              "true" builds every kernel build even when published
+#   REBUILD              "true" builds every layer even when published
 #   MODULE_SIGNING_CERT_FPR  read by bake, not by this script: the sha256 of
 #                        the certificate the kernel builds must be signed with
 #   BAKE_PRINT_FILE      read `docker buildx bake --print` from this file, and
@@ -208,10 +208,20 @@ def main
 
   (layers - kernel_layers.keys).each do |layer|
     version = software_version(layer)
+    target = targets.fetch(layer) { abort "docker-bake.hcl has no target named #{layer} for the layer #{layer}" }
+    image = target.fetch("tags").first.sub(%r{:[^:/]*\z}, "")
+    hash = recipe(layer, target)
+    platforms = target.fetch("platforms", ARCHES.map { |a| "linux/#{a}" })
+
+    unless rebuild || !published?("#{image}:#{version}", platforms, hash)
+      puts "::notice title=#{layer} #{version} is up to date::#{image}:#{version} is already published from recipe #{hash}, not rebuilding it."
+      next
+    end
+
     ARCHES.each do |arch|
       build_jobs << { "id" => layer, "layer" => layer, "target" => layer, "arch" => arch,
                       "runner" => runner_for.call(layer, arch), "version" => version,
-                      "kernel" => "", "tag" => version, "alias" => false, "recipe" => "" }
+                      "kernel" => "", "tag" => version, "alias" => false, "recipe" => hash }
     end
     merge_jobs << { "id" => layer, "layer" => layer, "version" => version, "kernel" => "",
                     "tag" => version, "alias" => false, "build" => true, "arches" => ARCHES.length }
