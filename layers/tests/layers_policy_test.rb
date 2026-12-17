@@ -325,6 +325,8 @@ class LayersPolicyTest < Minitest::Test
     assert_equal "./layers", build["working-directory"]
     assert_includes build["run"], "scripts/kernels.rb override"
     assert_includes build["run"], "./site/build-data.sh ../docs/static/layers/releases.json"
+    assert_includes build["run"], "cp site/index.html ../docs/static/layers/index.html"
+    assert_includes pages.dig(true, "workflow_run", "workflows") || pages.dig("on", "workflow_run", "workflows"), "Build and push layer images"
     assert_operator names.index("Build the layers catalog"), :<, names.index("Fetch firmware + layers snapshots")
     external = File.read(File.join(REPO, "hack", "gen-external.sh"))
     assert_includes external, "docs/static/layers/releases.json"
