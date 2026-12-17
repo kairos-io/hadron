@@ -102,6 +102,29 @@ class ReleaseCoverageTest < Minitest::Test
     assert_includes out, "branch layers-kernel-7.3.9"
   end
 
+  # layers-release.yml posts slack_text to Slack. It is written only when the
+  # check fails because a layer is missing.
+  def test_slack_text_is_written_when_the_check_fails
+    output = File.join(@dir, "output")
+    out, status = coverage(hours: 49, env: { "GITHUB_OUTPUT" => output })
+    refute status.success?, out
+    assert_equal "slack_text=Hadron `v0.9.0` came out 49 hours ago and these layers are still not published for its " \
+                 "kernel 7.3.9: drbd. The pull request that adds the kernel needs an approval and a merge. " \
+                 "If it is merged, its layers build on main needs a look.\n", File.read(output)
+  end
+
+  def test_slack_text_is_not_written_when_the_check_passes
+    output = File.join(@dir, "output")
+    out, status = coverage(hours: 5, env: { "GITHUB_OUTPUT" => output })
+    assert status.success?, out
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.9")
+    out, status = coverage(hours: 500, env: { "GITHUB_OUTPUT" => output })
+    assert status.success?, out
+    out, status = coverage(hours: 1, args: %w[v0.9.0], env: { "GITHUB_OUTPUT" => output })
+    refute status.success?, out
+    refute File.exist?(output), "slack_text was written by a run that found no layer late"
+  end
+
   def test_grace_time_is_configurable
     out, status = coverage(hours: 5, env: { "GRACE_HOURS" => "4" })
     refute status.success?, out

@@ -161,6 +161,49 @@ class LayersPolicyTest < Minitest::Test
     end
   end
 
+  # ---- Somebody is told when the layers of a release need a person.
+
+  # The kernel job posts the pull request it opened, the coverage job posts
+  # when the layers are late, and each posts when it fails. The webhook goes
+  # to those two steps and to nothing else in the layers workflows, and a post
+  # that does not get through is a warning.
+  def test_release_workflow_tells_slack
+    jobs = workflow("layers-release.yml")["jobs"]
+    kernel = jobs.dig("kernel", "steps")
+    open = kernel.find { |s| s["id"] == "pr" }
+    refute_nil open, "no step with the id pr opens the pull request"
+    assert_includes open["run"], 'echo "url=${url}" >> "$GITHUB_OUTPUT"'
+    assert_equal "Tell Slack", kernel.last["name"]
+    assert_equal "${{ failure() || steps.pr.outputs.url != '' }}", kernel.last["if"]
+    assert_equal "${{ steps.pr.outputs.url }}", kernel.last.dig("env", "PR_URL")
+
+    coverage = jobs.dig("coverage", "steps")
+    check = coverage.find { |s| s["id"] == "check" }
+    refute_nil check, "no step with the id check runs the coverage script"
+    assert_includes check["run"], "scripts/release-coverage.rb"
+    assert_equal "Tell Slack", coverage.last["name"]
+    assert_equal "failure()", coverage.last["if"]
+    assert_equal "${{ steps.check.outputs.slack_text }}", coverage.last.dig("env", "MISSING")
+
+    posting = []
+    %w[layers.yml layers-release.yml layers-autobumper.yml].each do |name|
+      refute workflow(name).fetch("env", {}).key?("SLACK_RELEASE_WEBHOOK"), "#{name} gives the webhook to every job"
+      workflow(name)["jobs"].each do |id, job|
+        refute job.fetch("env", {}).key?("SLACK_RELEASE_WEBHOOK"), "#{name} #{id} gives the webhook to every step"
+        job.fetch("steps", []).each do |step|
+          next unless step.fetch("env", {}).key?("SLACK_RELEASE_WEBHOOK")
+
+          posting << "#{name} #{id}"
+          assert_equal "Tell Slack", step["name"], "#{name} #{id}"
+          assert_equal "${{ secrets.SLACK_RELEASE_WEBHOOK }}", step.dig("env", "SLACK_RELEASE_WEBHOOK")
+          assert_includes step["run"], "if ! curl -fsS -X POST", "#{name} #{id}: a failed post would fail the job"
+          assert_includes step["run"], 'if [ -z "${SLACK_RELEASE_WEBHOOK:-}" ]; then', "#{name} #{id}"
+        end
+      end
+    end
+    assert_equal ["layers-release.yml kernel", "layers-release.yml coverage"], posting
+  end
+
   # ---- The bump manifests.
 
   def manifests
