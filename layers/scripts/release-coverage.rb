@@ -24,7 +24,7 @@
 # Environment:
 #   RELEASED_AT   when the release was published, ISO 8601. Read from the
 #                 GitHub release with gh when unset.
-#   GRACE_HOURS   how long a release may go without its layers (default 48)
+#   GRACE_HOURS   how long a release may go without its layers (default 24)
 #   GITHUB_OUTPUT where slack_text is written, when set
 #   NOW           the current time, ISO 8601 (for the tests)
 #   BAKE_PRINT_FILE, BAKE_VARIABLES_FILE   as in layer-matrix.rb
@@ -90,7 +90,7 @@ def coverage_main(args)
 
   now = ENV["NOW"] ? Time.iso8601(ENV["NOW"]) : Time.now
   age = ((now - released_at(hadron)) / 3600).floor
-  grace = Integer(ENV.fetch("GRACE_HOURS", "48"))
+  grace = Integer(ENV.fetch("GRACE_HOURS", "24"))
   detail = "Hadron #{hadron} ships kernel #{kernel} and these are not published: #{missing.values.join(", ")}. " \
            "The release is #{age} hours old. Merge the pull request that adds kernel #{kernel} to " \
            "layers/kernels.yaml (branch layers-kernel-#{kernel}), or fix its layers.yml run if that is red."

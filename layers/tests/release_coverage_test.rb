@@ -87,15 +87,15 @@ class ReleaseCoverageTest < Minitest::Test
   # The pull request that adds the kernel takes a person to merge it, so a
   # release that is a few hours old is reported and not failed.
   def test_missing_layer_is_only_reported_inside_the_grace_time
-    out, status = coverage(hours: 5)
+    out, status = coverage(hours: 23)
     assert status.success?, out
     assert_match(/^::notice title=The layers for Hadron v0\.9\.0 are not published yet::/, out)
     assert_includes out, "ghcr.io/x/drbd:9.3.5-k7.3.9"
-    assert_includes out, "This check fails after 48 hours."
+    assert_includes out, "This check fails after 24 hours."
   end
 
   def test_missing_layer_fails_after_the_grace_time
-    out, status = coverage(hours: 49)
+    out, status = coverage(hours: 25)
     refute status.success?, out
     assert_match(/^::error title=Hadron v0\.9\.0 has no kernel-module layers::/, out)
     assert_includes out, "these are not published: ghcr.io/x/drbd:9.3.5-k7.3.9"
@@ -106,16 +106,16 @@ class ReleaseCoverageTest < Minitest::Test
   # check fails because a layer is missing.
   def test_slack_text_is_written_when_the_check_fails
     output = File.join(@dir, "output")
-    out, status = coverage(hours: 49, env: { "GITHUB_OUTPUT" => output })
+    out, status = coverage(hours: 25, env: { "GITHUB_OUTPUT" => output })
     refute status.success?, out
-    assert_equal "slack_text=Hadron `v0.9.0` came out 49 hours ago and these layers are still not published for its " \
+    assert_equal "slack_text=Hadron `v0.9.0` came out 25 hours ago and these layers are still not published for its " \
                  "kernel 7.3.9: drbd. The pull request that adds the kernel needs an approval and a merge. " \
                  "If it is merged, its layers build on main needs a look.\n", File.read(output)
   end
 
   def test_slack_text_is_not_written_when_the_check_passes
     output = File.join(@dir, "output")
-    out, status = coverage(hours: 5, env: { "GITHUB_OUTPUT" => output })
+    out, status = coverage(hours: 23, env: { "GITHUB_OUTPUT" => output })
     assert status.success?, out
     publish("ghcr.io/x/drbd:9.3.5-k7.3.9")
     out, status = coverage(hours: 500, env: { "GITHUB_OUTPUT" => output })
@@ -133,7 +133,7 @@ class ReleaseCoverageTest < Minitest::Test
   # One architecture is not a published layer: the tag has to serve both.
   def test_layer_published_for_one_architecture_is_missing
     publish("ghcr.io/x/drbd:9.3.5-k7.3.9", platforms: %w[linux/amd64])
-    out, status = coverage(hours: 49)
+    out, status = coverage(hours: 25)
     refute status.success?, out
   end
 

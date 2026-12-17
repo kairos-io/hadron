@@ -169,9 +169,9 @@ jobs:
   # A release needs nobody, and the layers for its kernel need somebody to
   # merge the pull request above. Until then an image of the new release has
   # no drbd or zfs module to load. This job is red when the layers are still
-  # not published two days after the release, so the gap is seen by someone
+  # not published a day after the release, so the gap is seen by someone
   # other than the first user who hits it. The daily schedule is what makes it
-  # red: the run that follows the release build is always inside the two days.
+  # red: the run that follows the release build is always inside that day.
   coverage:
     name: The release has its kernel-module layers
     needs: kernel
@@ -199,7 +199,7 @@ jobs:
           KERNEL: ${{ needs.kernel.outputs.kernel }}
         run: ruby scripts/release-coverage.rb "$TAG" "$KERNEL"
 
-      # A red check is the layers still missing two days after the release, or
+      # A red check is the layers still missing a day after the release, or
       # a check that broke. Somebody has to take over in both cases. The link
       # for missing layers is the pull request list of the branch the kernel
       # job opens for this kernel. It posts like the step of the kernel job.
