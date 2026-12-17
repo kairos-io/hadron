@@ -108,12 +108,15 @@ for layer in $(jq -r '[.target[] | .context] | unique[]' <<<"$bake"); do
     versions_raw='[]'
   fi
 
-  ## One entry per tag of every published version. A kernel build is tagged
-  ## <version>-k<kernel>, and that kernel is added to the entry.
+  ## One entry per release tag of every published version: <version>, or
+  ## <version>-k<kernel> for a kernel build, and that kernel is added to the
+  ## entry. Any other tag (latest, main, a pull request or a commit) is not a
+  ## release and stays out of the catalog.
   tags=$(jq '[
       .[]
       | . as $v
       | (.metadata.container.tags // [])[]
+      | select(test("^[0-9]+(\\.[0-9]+)*(-k[0-9]+(\\.[0-9]+)*)?$"))
       | {tag: ., digest: $v.name, created: $v.created_at, sysext: {}}
       | . + (if (.tag | test("-k[0-9]+(\\.[0-9]+)*$")) then {kernel: (.tag | capture("-k(?<k>[0-9]+(\\.[0-9]+)*)$").k)} else {} end)
     ] | sort_by(.created) | reverse' <<<"$versions_raw")

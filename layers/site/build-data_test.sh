@@ -35,7 +35,7 @@ cat > "$test_dir/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
   *hadron-layers%2Fgit/versions*)
-    echo '[{"name":"sha256:layergit","created_at":"2026-08-01T00:00:00Z","metadata":{"container":{"tags":["2.55.0"]}}}]' ;;
+    echo '[{"name":"sha256:layergit","created_at":"2026-08-01T00:00:00Z","metadata":{"container":{"tags":["2.55.0","latest","main"]}}},{"name":"sha256:prbuild","created_at":"2026-08-04T00:00:00Z","metadata":{"container":{"tags":["pr-967","sha-0ae01f5"]}}}]' ;;
   *hadron-layers%2Fdrbd/versions*)
     echo '[{"name":"sha256:drbd8","created_at":"2026-08-03T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.8","9.3.5"]}}},{"name":"sha256:drbd7","created_at":"2026-08-02T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.7"]}}}]' ;;
   *hadron-layers%2Fzfs/versions*)
@@ -72,6 +72,8 @@ check '(.layers[] | select(.name == "git") | .kernel_compat) == "*"'
 check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.55.0") | .sysext) == {"amd64":{"oci":"ghcr.io/kairos-io/hadron-layers/sysext/git@sha256:amd64manifest"},"arm64":{"oci":"ghcr.io/kairos-io/hadron-layers/sysext/git@sha256:arm64manifest"}}'
 check '(.layers[] | select(.name == "drbd") | .tags[] | select(.tag == "9.3.5-k7.3.8") | .sysext) == {"amd64":{"oci":"ghcr.io/kairos-io/hadron-layers/sysext/drbd@sha256:drbd8amd64"}}'
 check '(.layers[] | select(.name == "drbd") | .tags[] | select(.tag == "9.3.5-k7.3.7") | .sysext) == {}'
+# Only release tags are in the catalog: no latest, main, pull request or commit.
+check '[.layers[].tags[].tag | select(test("^[0-9]+(\\.[0-9]+)*(-k[0-9.]+)?$") | not)] == []'
 if grep -qE 'unrelated|s390x|othermanifest' "$output"; then
   echo "unrelated sysext tags leaked into releases.json" >&2
   exit 1
