@@ -99,6 +99,16 @@ jobs:
           KERNEL: ${{ needs.plan.outputs.kernel }}
         run: ruby scripts/kernels.rb canary "$KERNEL"
 
+      # A layer whose kernel range excludes this kernel has no target, so the
+      # build below leaves it out and stays green. Say so: a release with this
+      # kernel would ship without that layer.
+      - name: Name the layers left out
+        id: gaps
+        working-directory: layers
+        env:
+          KERNEL: ${{ needs.plan.outputs.kernel }}
+        run: ruby scripts/canary-gaps.rb main "$KERNEL"
+
       # The load test boots the kernel of main. Like a pull request, this
       # signs with the public CI key and publishes nothing.
       - name: Select the kernel module signing key
@@ -127,13 +137,18 @@ jobs:
             *.secrets=id=module-signing-key,src=${{ steps.modsign.outputs.file }}
 
       - name: Tell Slack
-        if: failure()
+        if: ${{ !cancelled() && (failure() || steps.gaps.outputs.slack_text != '') }}
         env:
           SLACK_RELEASE_WEBHOOK: ${{ secrets.SLACK_RELEASE_WEBHOOK }}
           KERNEL: ${{ needs.plan.outputs.kernel }}
+          FAILED: ${{ job.status == 'failure' }}
+          GAPS: ${{ steps.gaps.outputs.slack_text }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          text="The kernel-module layers (drbd, zfs) do not build or load on the Hadron main build, which ships kernel ${KERNEL}. A release with this kernel would have no layers for it."
+          text="${GAPS}"
+          if [ "${FAILED}" = "true" ]; then
+            text="The kernel-module layers (drbd, zfs) do not build or load on the Hadron main build, which ships kernel ${KERNEL}. A release with this kernel would have no layers for it. ${text}"
+          fi
           url="${RUN_URL}"
           if [ -z "${SLACK_RELEASE_WEBHOOK:-}" ]; then
             echo "::warning::${text} ${url}"

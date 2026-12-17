@@ -47,7 +47,7 @@
 #   BAKE_VARIABLES_FILE  read `docker buildx bake --list type=variables,format=json`
 #                        from this file
 #   GITHUB_OUTPUT        where build_matrix, merge_matrix and
-#                        sysext_skip_layers are written (standard output when
+#                        sysext_skip_layers and auroraboot_image are written (standard output when
 #                        unset)
 #
 # The published images are read with `docker buildx imagetools inspect`, which
@@ -126,11 +126,14 @@ end
 # either. A kernel trusts the key its own release was signed with, so after a
 # change of the release key the builds for the older kernels are right as
 # they are, and a build under the new key would be one those kernels refuse.
-def recipe(layer, target_definition)
+def recipe(layer, target_definition, sysext_tool = "")
   digest = Digest::SHA256.new
   Dir.glob("#{layer}/**/*", File::FNM_DOTMATCH).select { |f| File.file?(f) }.sort.each do |file|
     digest << file << "\0" << File.binread(file) << "\0"
   end
+  # The sysext is made from the image by this tool, so a new version of it
+  # is a new recipe for every layer that gets a sysext.
+  digest << "sysext-tool=#{sysext_tool}\0"
   definition = target_definition.reject { |k, _| k == "tags" }
   definition["args"] = definition["args"].reject { |k, _| k == SIGNER_ARG } if definition["args"]
   definition["labels"] = definition["labels"].reject { |k, _| k == SIGNER_LABEL } if definition["labels"]
@@ -159,8 +162,20 @@ rescue JSON::ParserError
   false
 end
 
+def publishing_config
+  YAML.safe_load_file(ENV.fetch("PUBLISHING", "publishing.yaml"))
+end
+
+# The AuroraBoot image layers.yml makes the sysexts with.
+def sysext_tool
+  tool = publishing_config.dig("publishing", "sysext", "tool")
+  abort "publishing.sysext.tool must name the AuroraBoot image that makes the sysexts" unless tool.is_a?(String) && !tool.empty?
+
+  tool
+end
+
 def sysext_skip_layers(layers)
-  config = YAML.safe_load_file(ENV.fetch("PUBLISHING", "publishing.yaml"))
+  config = publishing_config
   skip = config.dig("publishing", "sysext", "skip") || []
   abort "publishing.sysext.skip must be a list of layer names" unless
     skip.is_a?(Array) && skip.all? { |layer| layer.is_a?(String) }
@@ -203,6 +218,10 @@ def main
     runners.fetch(heavy.include?(layer) ? "heavy" : "light").fetch(arch)
   end
 
+  skip_sysext = sysext_skip_layers(layers)
+  tool = sysext_tool
+  tool_for = ->(layer) { skip_sysext.include?(layer) ? "" : tool }
+
   build_jobs = []
   merge_jobs = []
 
@@ -210,7 +229,7 @@ def main
     version = software_version(layer)
     target = targets.fetch(layer) { abort "docker-bake.hcl has no target named #{layer} for the layer #{layer}" }
     image = target.fetch("tags").first.sub(%r{:[^:/]*\z}, "")
-    hash = recipe(layer, target)
+    hash = recipe(layer, target, tool_for.call(layer))
     platforms = target.fetch("platforms", ARCHES.map { |a| "linux/#{a}" })
 
     unless rebuild || !published?("#{image}:#{version}", platforms, hash)
@@ -224,7 +243,7 @@ def main
                       "kernel" => "", "tag" => version, "alias" => false, "recipe" => hash }
     end
     merge_jobs << { "id" => layer, "layer" => layer, "version" => version, "kernel" => "",
-                    "tag" => version, "alias" => false, "build" => true, "arches" => ARCHES.length }
+                    "tag" => version, "alias" => false, "build" => true, "arches" => ARCHES.length, "archs" => ARCHES.join(" ") }
   end
 
   kernel_layers.each do |layer, range|
@@ -252,7 +271,7 @@ def main
       newest = index.zero?
       image = t.fetch("tags").first.sub(%r{:[^:/]*\z}, "")
       id = "#{layer}-k#{kernel}"
-      hash = recipe(layer, t)
+      hash = recipe(layer, t, tool_for.call(layer))
       platforms = t.fetch("platforms", ARCHES.map { |a| "linux/#{a}" })
 
       build = rebuild || !published?("#{image}:#{tag}", platforms, hash)
@@ -269,14 +288,15 @@ def main
       # already published, so it is set again on every run.
       if build || newest
         merge_jobs << { "id" => id, "layer" => layer, "version" => version, "kernel" => kernel,
-                        "tag" => tag, "alias" => newest, "build" => build, "arches" => ARCHES.length }
+                        "tag" => tag, "alias" => newest, "build" => build, "arches" => ARCHES.length, "archs" => ARCHES.join(" ") }
       end
     end
   end
 
   output = ["build_matrix=#{JSON.generate(build_jobs)}",
             "merge_matrix=#{JSON.generate(merge_jobs)}",
-            "sysext_skip_layers=#{JSON.generate(sysext_skip_layers(layers))}"]
+            "sysext_skip_layers=#{JSON.generate(skip_sysext)}",
+            "auroraboot_image=#{tool}"]
   File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts(output) } if ENV["GITHUB_OUTPUT"]
   puts output
 end

@@ -41,7 +41,7 @@ class LayerMatrixTest < Minitest::Test
         heavy: {amd64: big-x86, arm64: big-arm}
         heavy_layers: [zfs]
       YAML
-      File.write("publishing.yaml", "publishing:\n  sysext:\n    skip: [git]\n")
+      File.write("publishing.yaml", "publishing:\n  sysext:\n    skip: [git]\n    tool: quay.io/x/auroraboot:v1\n")
       File.write("kernels.yaml", "- {hadron: v0.8.1, kernel: 7.3.8}\n- {hadron: v0.8.0, kernel: 7.3.7}\n")
       File.write("bin/docker", DOCKER_STUB)
       File.chmod(0o755, "bin/docker")
@@ -157,7 +157,7 @@ class LayerMatrixTest < Minitest::Test
     assert status.success?, out
     assert_empty o.fetch("build_matrix").select { |j| j["layer"] == "drbd" }, "published drbd builds were rebuilt"
     assert_equal [{ "id" => "drbd-k7.3.8", "layer" => "drbd", "version" => "9.3.5", "kernel" => "7.3.8",
-                    "tag" => "9.3.5-k7.3.8", "alias" => true, "build" => false, "arches" => 2 }],
+                    "tag" => "9.3.5-k7.3.8", "alias" => true, "build" => false, "arches" => 2, "archs" => "amd64 arm64" }],
                  o.fetch("merge_matrix").select { |j| j["layer"] == "drbd" }
     assert_match(/^::notice title=drbd 9\.3\.5-k7\.3\.7 is up to date::/, out)
   end
@@ -292,7 +292,7 @@ class LayerMatrixTest < Minitest::Test
     file = File.join(@dir, "github-output")
     _, status, = matrix("GITHUB_OUTPUT" => file)
     assert status.success?
-    assert_equal %w[build_matrix merge_matrix sysext_skip_layers], File.readlines(file).map { |l| l.split("=", 2).first }
+    assert_equal %w[build_matrix merge_matrix sysext_skip_layers auroraboot_image], File.readlines(file).map { |l| l.split("=", 2).first }
   end
 
   # The opt-in is KERNEL_LAYERS alone: a kernel-labelled target outside it, or
@@ -327,8 +327,45 @@ class LayerMatrixTest < Minitest::Test
     assert_match(/^::warning title=drbd skips kernel 7\.4\.1::.*\(Hadron v0\.9\.0\)/, out)
   end
 
+  # The sysexts are made from the images by the AuroraBoot of publishing.yaml,
+  # so a new AuroraBoot is a new recipe for every layer that gets a sysext. A
+  # layer without one (git here) is not affected.
+  def test_new_sysext_tool_rebuilds_the_layers_with_a_sysext
+    _, _, o = matrix
+    build = o.fetch("build_matrix")
+    publish("ghcr.io/x/git:2.52.0", recipe_of(build, "git"))
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.8", recipe_of(build, "drbd-k7.3.8"))
+    publish("ghcr.io/x/drbd:9.3.5-k7.3.7", recipe_of(build, "drbd-k7.3.7"))
+    File.write(File.join(@dir, "publishing.yaml"),
+               "publishing:\n  sysext:\n    skip: [git]\n    tool: quay.io/x/auroraboot:v2\n")
+
+    _, _, o = matrix
+    assert_empty o.fetch("build_matrix").select { |j| j["layer"] == "git" }, "git has no sysext and was rebuilt"
+    assert_equal 4, o.fetch("build_matrix").count { |j| j["layer"] == "drbd" }
+  end
+
+  def test_the_sysext_tool_is_an_output
+    File.write(File.join(@dir, "output"), "")
+    out, status, = matrix("GITHUB_OUTPUT" => File.join(@dir, "output"))
+    assert status.success?, out
+    assert_includes File.read(File.join(@dir, "output")), "auroraboot_image=quay.io/x/auroraboot:v1\n"
+  end
+
+  def test_sysext_tool_is_required
+    File.write(File.join(@dir, "publishing.yaml"), "publishing:\n  sysext:\n    skip: []\n")
+    out, status, = matrix
+    refute status.success?
+    assert_match(/publishing.sysext.tool must name the AuroraBoot image/, out)
+  end
+
+  # The merge job moves the plain sysext tags of every architecture.
+  def test_merge_entries_name_the_architectures
+    _, _, o = matrix
+    assert(o.fetch("merge_matrix").all? { |j| j["archs"] == "amd64 arm64" })
+  end
+
   def test_sysext_skip_must_name_a_layer
-    File.write(File.join(@dir, "publishing.yaml"), "publishing:\n  sysext:\n    skip: [nope]\n")
+    File.write(File.join(@dir, "publishing.yaml"), "publishing:\n  sysext:\n    skip: [nope]\n    tool: quay.io/x/auroraboot:v1\n")
     out, status, = matrix
     refute status.success?
     assert_match(/publishing.sysext.skip names a layer that does not exist: nope/, out)

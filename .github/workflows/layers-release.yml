@@ -102,8 +102,10 @@ jobs:
           KERNEL: ${{ steps.release.outputs.kernel }}
         run: ruby scripts/kernels.rb add "$TAG" "$KERNEL"
 
-      # One branch per kernel. If it exists, a pull request for this kernel
-      # was already opened, and a human decides about it.
+      # One branch per kernel. If it exists and has a pull request, open or
+      # closed, a human decides about it. A branch without one is left behind
+      # by a run that pushed it and failed to open the pull request, so this
+      # run opens it.
       - name: Open a pull request
         id: pr
         if: steps.kernels.outputs.changed == 'true'
@@ -118,17 +120,22 @@ jobs:
           branch="layers-kernel-${KERNEL}"
           remote="https://x-access-token:${REPO_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           if git ls-remote --exit-code --heads "$remote" "$branch" >/dev/null; then
-            echo "branch ${branch} exists, its pull request was already opened"
-            exit 0
+            existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json number --jq '.[0].number // empty')
+            if [ -n "$existing" ]; then
+              echo "branch ${branch} exists, its pull request #${existing} was already opened"
+              exit 0
+            fi
+            echo "branch ${branch} exists and has no pull request, opening one"
+          else
+            git config user.name "ci-robbot"
+            git config user.email "robot@c3os.io"
+            git checkout -b "$branch"
+            git add layers/kernels.yaml
+            git commit -s \
+              -m "chore(layers): build the kernel-module layers for kernel ${KERNEL}" \
+              -m "Hadron ${TAG} ships kernel ${KERNEL}. Add it to layers/kernels.yaml so drbd and zfs are built and published for it; the oldest kernel drops off the list."
+            git push "$remote" "$branch"
           fi
-          git config user.name "ci-robbot"
-          git config user.email "robot@c3os.io"
-          git checkout -b "$branch"
-          git add layers/kernels.yaml
-          git commit -s \
-            -m "chore(layers): build the kernel-module layers for kernel ${KERNEL}" \
-            -m "Hadron ${TAG} ships kernel ${KERNEL}. Add it to layers/kernels.yaml so drbd and zfs are built and published for it; the oldest kernel drops off the list."
-          git push "$remote" "$branch"
           url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "chore(layers): build the kernel-module layers for kernel ${KERNEL}" \
             --body "Hadron ${TAG} ships kernel ${KERNEL}, a kernel the kernel-module layers are not built for yet. This adds it to the top of layers/kernels.yaml. The layers.yml run on this pull request builds drbd and zfs for it, and merging publishes them as <version>-k${KERNEL} and the plain <version>. Opened by layers-release.yml.")
@@ -175,7 +182,10 @@ jobs:
   coverage:
     name: The release has its kernel-module layers
     needs: kernel
-    if: needs.kernel.outputs.kernel != ''
+    # Also when the kernel job failed after it read the kernel (for example
+    # the pull request could not be opened): the check is the one that says
+    # the layers are still missing a day later.
+    if: ${{ !cancelled() && needs.kernel.outputs.kernel != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

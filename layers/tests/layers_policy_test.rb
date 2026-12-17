@@ -232,6 +232,69 @@ class LayersPolicyTest < Minitest::Test
     assert_includes steps.first.dig("with", "ref"), "main"
   end
 
+  # ---- Publishing: what a failed step leaves behind.
+
+  def step_names(job)
+    job.fetch("steps").map { |s| s["name"] }
+  end
+
+  # The merge job tags the image from the digests, and the next run skips an
+  # image that carries its recipe label. A sysext that failed to push must
+  # leave no digest behind, or the layer is never built again.
+  def test_digests_are_handed_over_after_the_sysext_is_pushed
+    names = step_names(workflow("layers.yml").dig("jobs", "build"))
+    push = names.index("Push sysext artifact")
+    refute_nil push, "no step pushes the sysext"
+    %w[Export\ digest Upload\ digest].each do |name|
+      assert_operator names.index(name), :>, push, "#{name} runs before the sysext is pushed"
+    end
+  end
+
+  # The plain image tag follows the newest kernel build even when that build
+  # was published earlier. The plain sysext tags have to follow it too.
+  def test_plain_sysext_tag_follows_the_plain_image_tag
+    steps = workflow("layers.yml").dig("jobs", "merge", "steps")
+    move = steps.find { |s| s["name"] == "Point the plain sysext tag at the newest kernel build" }
+    refute_nil move, "the merge job does not move the plain sysext tags"
+    assert_includes move["if"], "!matrix.build"
+    assert_includes move["if"], "sysext_skip_layers"
+    assert_includes move["run"], 'oras tag "${REGISTRY}/sysext/${LAYER}:${TAG}-${arch}" "${VERSION}-${arch}"'
+  end
+
+  # The AuroraBoot that makes the sysexts is named in publishing.yaml, where
+  # layer-matrix.rb puts it into the recipe.
+  def test_sysext_tool_is_named_once
+    layers_yml = File.read(File.join(WORKFLOWS, "layers.yml"))
+    refute_match(%r{quay\.io/kairos/auroraboot}, layers_yml, "layers.yml names the AuroraBoot image itself")
+    assert_includes layers_yml, "AURORABOOT_IMAGE: ${{ needs.discover.outputs.auroraboot_image }}"
+    tool = YAML.safe_load_file(File.join(LAYERS, "publishing.yaml")).dig("publishing", "sysext", "tool")
+    assert_match(%r{\Aquay\.io/kairos/auroraboot:v\d+\.\d+\.\d+\z}, tool)
+  end
+
+  # The coverage check is the one that says the layers are still missing a
+  # day later, so it also runs when the kernel job failed after reading the
+  # kernel. A branch without a pull request gets its pull request.
+  def test_coverage_runs_when_the_kernel_job_failed
+    coverage = workflow("layers-release.yml").dig("jobs", "coverage")
+    assert_includes coverage["if"], "!cancelled()"
+    assert_includes coverage["if"], "needs.kernel.outputs.kernel != ''"
+    open = workflow("layers-release.yml").dig("jobs", "kernel", "steps").find { |s| s["id"] == "pr" }
+    assert_includes open["run"], "gh pr list", "a branch that exists is not checked for its pull request"
+  end
+
+  # A layer whose kernel range excludes the kernel of main has no target, so
+  # the build leaves it out and stays green: the canary says so itself.
+  def test_canary_names_the_layers_left_out
+    steps = workflow("layers-canary.yml").dig("jobs", "canary", "steps")
+    gaps = steps.find { |s| s["id"] == "gaps" }
+    refute_nil gaps, "the canary does not look for layers left out"
+    assert_includes gaps["run"], "scripts/canary-gaps.rb"
+    slack = steps.last
+    assert_equal "Tell Slack", slack["name"]
+    assert_includes slack["if"], "steps.gaps.outputs.slack_text"
+    assert_equal "${{ steps.gaps.outputs.slack_text }}", slack.dig("env", "GAPS")
+  end
+
   # ---- The bump manifests.
 
   def manifests
