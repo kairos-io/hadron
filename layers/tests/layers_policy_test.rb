@@ -310,6 +310,27 @@ class LayersPolicyTest < Minitest::Test
     refute_includes read["run"], "../Dockerfile", "the kernel is read from the Dockerfile of main, not of the images' commit"
   end
 
+  # The Hadron site builds the catalog of the layers (releases.json, the
+  # default extension catalog of Kairos) from the published packages. A failed
+  # build must not fail the site: gen-external.sh then fetches the page of
+  # hadron-layers as before.
+  def test_pages_workflow_builds_the_layers_catalog
+    pages = workflow("gh-pages.yml")
+    assert_equal "read", pages.dig("permissions", "packages"), "the catalog reads the versions of the layer packages"
+    steps = pages.dig("jobs", "deploy", "steps")
+    names = steps.map { |s| s["name"] }
+    build = steps.find { |s| s["name"] == "Build the layers catalog" }
+    refute_nil build, "gh-pages.yml does not build the layers catalog"
+    assert_equal true, build["continue-on-error"], "a failed catalog must not fail the whole site"
+    assert_equal "./layers", build["working-directory"]
+    assert_includes build["run"], "scripts/kernels.rb override"
+    assert_includes build["run"], "./site/build-data.sh ../docs/static/layers/releases.json"
+    assert_operator names.index("Build the layers catalog"), :<, names.index("Fetch firmware + layers snapshots")
+    external = File.read(File.join(REPO, "hack", "gen-external.sh"))
+    assert_includes external, "docs/static/layers/releases.json"
+    assert_includes external, 'fetch "$LAYERS_URL"', "gen-external.sh has no fallback to the page of hadron-layers"
+  end
+
   # ---- The bump manifests.
 
   def manifests

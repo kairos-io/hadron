@@ -81,6 +81,9 @@ jobs:
       - name: Test the canary gaps script
         run: ruby layers/tests/canary_gaps_test.rb
 
+      - name: Test the catalog script
+        run: bash layers/site/build-data_test.sh
+
       - name: Test the autobumper changelog script
         run: ruby layers/tests/autobumper_changelog_test.rb
 

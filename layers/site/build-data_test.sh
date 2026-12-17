@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+## Test layers/site/build-data.sh with docker and gh replaced by stubs.
+##   bash layers/site/build-data_test.sh
+
+set -euo pipefail
+
+layers_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+test_dir=$(mktemp -d)
+trap 'rm -rf "$test_dir"' EXIT
+mkdir -p "$test_dir/bin"
+
+# git is one target. drbd has a target per kernel and zfs one: the layers are
+# the directories (context) the targets build.
+cat > "$test_dir/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *"--list"*)
+    echo '[{"name":"KERNEL_LAYERS","value":"{\"drbd\":\"*\",\"zfs\":\"<= 7.3.x\"}"}]'
+    ;;
+  *"--print"*)
+    cat <<'JSON'
+{"target":{
+ "git":{"context":"git","args":{"HADRON_TOOLCHAIN_VERSION":"v1.2.3"},"labels":{"org.opencontainers.image.title":"git","org.opencontainers.image.description":"Git","org.opencontainers.image.source":"https://github.com/kairos-io/hadron","io.kairos.hadron.layer.support":"community","io.kairos.hadron.layer.status":"beta","io.kairos.hadron.layer.hadron-compat":">=0.6.1"},"tags":["ghcr.io/kairos-io/hadron-layers/git:latest"]},
+ "drbd-k7-3-8":{"context":"drbd","args":{"HADRON_TOOLCHAIN_VERSION":"v1.2.3"},"labels":{"org.opencontainers.image.title":"drbd","org.opencontainers.image.description":"DRBD","io.kairos.hadron.layer.kernel-compat":"7.3.8"},"tags":["ghcr.io/kairos-io/hadron-layers/drbd:9.3.5-k7.3.8","ghcr.io/kairos-io/hadron-layers/drbd:9.3.5"]},
+ "drbd-k7-3-7":{"context":"drbd","args":{"HADRON_TOOLCHAIN_VERSION":"v1.2.2"},"labels":{"org.opencontainers.image.title":"drbd","org.opencontainers.image.description":"DRBD","io.kairos.hadron.layer.kernel-compat":"7.3.7"},"tags":["ghcr.io/kairos-io/hadron-layers/drbd:9.3.5-k7.3.7"]},
+ "zfs-k7-3-7":{"context":"zfs","args":{"HADRON_TOOLCHAIN_VERSION":"v1.2.2"},"labels":{"org.opencontainers.image.title":"zfs","org.opencontainers.image.description":"ZFS"},"tags":["ghcr.io/kairos-io/hadron-layers/zfs:2.4.5-k7.3.7"]}
+}}
+JSON
+    ;;
+  *) echo "unexpected docker invocation: $*" >&2; exit 2 ;;
+esac
+EOF
+
+cat > "$test_dir/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *hadron-layers%2Fgit/versions*)
+    echo '[{"name":"sha256:layergit","created_at":"2026-08-01T00:00:00Z","metadata":{"container":{"tags":["2.55.0"]}}}]' ;;
+  *hadron-layers%2Fdrbd/versions*)
+    echo '[{"name":"sha256:drbd8","created_at":"2026-08-03T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.8","9.3.5"]}}},{"name":"sha256:drbd7","created_at":"2026-08-02T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.7"]}}}]' ;;
+  *hadron-layers%2Fzfs/versions*)
+    exit 1 ;;
+  *hadron-layers%2Fsysext%2Fgit/versions*)
+    echo '[{"name":"sha256:amd64manifest","created_at":"2026-08-02T00:00:00Z","metadata":{"container":{"tags":["2.55.0-amd64","unrelated"]}}},{"name":"sha256:arm64manifest","created_at":"2026-08-02T00:00:00Z","metadata":{"container":{"tags":["2.55.0-arm64","2.55.0-s390x"]}}},{"name":"sha256:othermanifest","created_at":"2026-08-02T00:00:00Z","metadata":{"container":{"tags":["9.9.9-amd64"]}}}]' ;;
+  *hadron-layers%2Fsysext%2Fdrbd/versions*)
+    echo '[{"name":"sha256:drbd8amd64","created_at":"2026-08-03T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.8-amd64"]}}}]' ;;
+  *hadron-layers%2Fsysext%2Fzfs/versions*)
+    exit 1 ;;
+  *) echo "unexpected gh invocation: $*" >&2; exit 2 ;;
+esac
+EOF
+chmod +x "$test_dir/bin/docker" "$test_dir/bin/gh"
+
+output="$test_dir/releases.json"
+(cd "$layers_dir" && PATH="$test_dir/bin:$PATH" REPO=kairos-io/hadron ./site/build-data.sh "$output")
+
+check() { jq -e "$1" "$output" >/dev/null || { echo "FAILED: $1" >&2; exit 1; }; }
+
+# One layer per directory, not one per bake target.
+check '[.layers[].name] == ["drbd", "git", "zfs"]'
+
+# A kernel build keeps its kernel, a plain tag has none, and the layer's range
+# comes from KERNEL_LAYERS.
+check '(.layers[] | select(.name == "drbd") | .tags | map({tag, kernel}) | sort_by(.tag)) == [{"tag":"9.3.5","kernel":null},{"tag":"9.3.5-k7.3.7","kernel":"7.3.7"},{"tag":"9.3.5-k7.3.8","kernel":"7.3.8"}]'
+check '(.layers[] | select(.name == "drbd") | .latest) == "9.3.5"'
+check '(.layers[] | select(.name == "drbd") | .kernel_compat) == "*"'
+check '(.layers[] | select(.name == "zfs") | .kernel_compat) == "<= 7.3.x"'
+check '(.layers[] | select(.name == "git") | .kernel_compat) == "*"'
+
+# Sysext artifacts are matched to the tag they were pushed with, kernel build
+# included, and unrelated tags stay out.
+check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.55.0") | .sysext) == {"amd64":{"oci":"ghcr.io/kairos-io/hadron-layers/sysext/git@sha256:amd64manifest"},"arm64":{"oci":"ghcr.io/kairos-io/hadron-layers/sysext/git@sha256:arm64manifest"}}'
+check '(.layers[] | select(.name == "drbd") | .tags[] | select(.tag == "9.3.5-k7.3.8") | .sysext) == {"amd64":{"oci":"ghcr.io/kairos-io/hadron-layers/sysext/drbd@sha256:drbd8amd64"}}'
+check '(.layers[] | select(.name == "drbd") | .tags[] | select(.tag == "9.3.5-k7.3.7") | .sysext) == {}'
+if grep -qE 'unrelated|s390x|othermanifest' "$output"; then
+  echo "unrelated sysext tags leaked into releases.json" >&2
+  exit 1
+fi
+
+# The labels ride along: a missing one means no claim.
+check '(.layers[] | select(.name == "git") | [.support, .status, .hadron_compat, .source]) == ["community","beta",">=0.6.1","https://github.com/kairos-io/hadron"]'
+check '(.layers[] | select(.name == "drbd") | [.support, .status, .hadron_compat]) == ["official","stable","*"]'
+check '(.layers[] | select(.name == "zfs") | .tags) == []'
+check '.repo == "kairos-io/hadron"'
+
+# A token that cannot read any package must not produce a catalog.
+cat > "$test_dir/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+if (cd "$layers_dir" && PATH="$test_dir/bin:$PATH" REPO=kairos-io/hadron ./site/build-data.sh "$test_dir/empty.json") 2>/dev/null; then
+  echo "an empty catalog was written" >&2
+  exit 1
+fi
+[[ ! -e "$test_dir/empty.json" ]] || { echo "an empty catalog file was left behind" >&2; exit 1; }
+
+echo "build-data tests passed"

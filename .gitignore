@@ -25,6 +25,7 @@ files/hadron-splash/hadron
 /components.json
 /components.md
 /docs/static/components/
+/docs/static/layers/
 
 # Per-variant component manifests. The build generates its own copies in the
 # Dockerfile's components-manifest stage; `make gen-components` writes them here.
