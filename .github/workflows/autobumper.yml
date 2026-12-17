@@ -74,9 +74,10 @@ jobs:
           # all read this. It stays a user token: a pull request opened by the
           # workflow's own token does not start `pull_request` runs.
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
-          # git pushes the bump branch with the workflow's own token, which has
-          # contents: write on this repository (declared on this job). No ruleset
-          # applies to branches other than main.
+          # The clone and the fallback push use the workflow's own token, which
+          # has contents: write on this repository (declared on this job). The
+          # push that starts the checks is made with PAT_TOKEN, see below. No
+          # ruleset applies to branches other than main.
           REPO_TOKEN: ${{ github.token }}
           MATRIX_CONFIG: ${{ matrix.config }}
         run: |
@@ -219,9 +220,8 @@ jobs:
           ruby .github/scripts/autobumper-changelog.rb
 
           git commit -s -F /tmp/commit_msg.txt
-          git push origin "$branch" --force
           PR_TITLE=$(cat /tmp/pr_title.txt)
-          
+
           # The branch is reused by every bump of this group, so it can already
           # carry a pull request. A merged one belongs to the previous bump and
           # this run needs its own, which is why `merged` creates rather than
@@ -230,6 +230,39 @@ jobs:
             | .github/scripts/bump-pr-action.sh)
           pr_state=${decision%% *}
           pr_number=${decision#* }
+
+          # The commit above is new every night, even when the bump is the one
+          # the open pull request already carries. Pushing it anyway restarts
+          # every check and takes the pull request out of the merge queue, for
+          # a change nobody made: #966 lost its green run that way two nights
+          # in a row and missed the v0.8.2 release. Leave the branch alone
+          # when it already holds this change and still merges into main.
+          if [ "$pr_state" = "open" ]; then
+            git fetch origin "$branch" || true
+            if sh .github/scripts/bump-same-change.sh origin/main HEAD "origin/${branch}"; then
+              echo "PR #$pr_number is open and already carries this bump. Not pushing it again."
+              exit 0
+            fi
+          fi
+
+          # Push as the user of PAT_TOKEN (ci-robbot), not as the workflow. A
+          # push by the workflow's own token starts no run on its own: GitHub
+          # holds the `pull_request` runs of the new commit until a person
+          # selects "Approve workflows to run", and #966 waited on that
+          # through the release. The token is read by the helper when git asks
+          # for it, so `set -x` never prints it.
+          push_branch() {
+            # The helper is meant to expand ${GITHUB_TOKEN} when git runs it.
+            # shellcheck disable=SC2016
+            git -c credential.helper= \
+              -c credential.helper='!f() { echo username=x-access-token; echo "password=${GITHUB_TOKEN}"; }; f' \
+              push "https://github.com/kairos-io/hadron.git" "$branch" --force
+          }
+          if ! push_branch; then
+            echo "::warning::could not push ${branch} as ci-robbot, pushing with the workflow token. The checks of the pull request will wait for a person to approve them until ci-robbot has write access to kairos-io/hadron."
+            git push origin "$branch" --force
+          fi
+
           case "$pr_state" in
             open)
               echo "PR #$pr_number is open. Updating title and body."

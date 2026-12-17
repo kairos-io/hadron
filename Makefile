@@ -224,6 +224,10 @@ test-version-downgrades: ## Verify the autobumper never moves a version backward
 test-bump-pr-action: ## Verify what the autobumper does with an existing bump pull request
 	@sh ./tests/bump-pr-action_test.sh
 
+.PHONY: test-bump-same-change
+test-bump-same-change: ## Verify the autobumper does not push a bump its pull request already carries
+	@sh ./tests/bump-same-change_test.sh
+
 .PHONY: test-updatecli-log
 test-updatecli-log: ## Verify the autobumper fails when updatecli reports a source error
 	@sh ./tests/updatecli-check-log_test.sh

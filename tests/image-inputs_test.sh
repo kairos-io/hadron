@@ -46,6 +46,7 @@ for p in Dockerfile sources.yaml .dockerignore files/pam/sshd files/post-install
 done
 for p in README.md DEV.md docs/src/index.md examples/hetzner-cloud/Dockerfile updatecli.d/core-system.yaml \
 	.github/workflows/quick-checks.yml .github/workflows/autobumper.yml .github/scripts/bump-pr-action.sh \
+	.github/scripts/bump-same-change.sh tests/bump-same-change_test.sh \
 	.github/CODEOWNERS hack/check-patch-headers.sh hack/gen-manifests_shipped_test.sh \
 	tests/make-helpers.sh tests/autobumper-changelog_test.rb Makefile renovate.json \
 	files/kernel/cloud.config files/kernel/default-arm64.config files/kernel/cloud-riscv64.config \

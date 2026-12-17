@@ -11,12 +11,17 @@ name: Enable auto-merge
 # green. qa-gate stays red until the PR has the `QA: pass` label, so a bump
 # still waits for QA.
 #
+# Nothing here approves a bump or merges it. A person still reviews it and
+# QA still passes it, and only then does the queue merge it.
+#
 # The autobumper opens its PRs with a user token (PAT_TOKEN), not the
-# workflow's own token, which is why pull_request events fire for them. The
-# bump branches live in this repository, not in a fork, so the job gets a
-# write token under plain pull_request. pull_request_target is not used,
-# zizmor rejects it, and the job never checks out or runs anything from the
-# PR anyway.
+# workflow's own token, which is why pull_request events fire for them. This
+# job switches auto-merge on with the same token. An entry that the workflow's
+# own token puts in the merge queue gets no `merge_group` run, so it waited
+# out the 60 minute check timeout and was dropped every time (#964, #965 and
+# #966 on 2026-12-14 to 2026-12-16). An entry made by a user starts its
+# checks. The job never checks out or runs anything from the PR, and
+# pull_request_target is not used, zizmor rejects it.
 
 on:
   pull_request:
@@ -27,9 +32,7 @@ on:
       - reopened
       - ready_for_review
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   automerge:
@@ -44,6 +47,10 @@ jobs:
     steps:
       - name: Enable auto-merge
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto "$PR_URL"
+        run: |
+          if ! gh pr merge --auto "$PR_URL"; then
+            echo "::error::could not switch on auto-merge with PAT_TOKEN. ci-robbot needs write access to kairos-io/hadron. The workflow token is not used as a fallback: a queue entry it makes never gets its checks run."
+            exit 1
+          fi
