@@ -163,6 +163,10 @@ function "kernel_tags" {
 # A kernel-module layer with no kernel in its range has no target at all, and
 # bake refuses a group that names a missing target, so only the layers with at
 # least one kernel build are listed.
+group "kernel_modules" {
+  targets = [for layer, range in KERNEL_LAYERS : layer if length(kernels_for(layer)) > 0]
+}
+
 group "default" {
   targets = concat(
     ["git", "gpg", "fwupd", "tailscale", "htop", "smartmontools", "qemu-guest-agent", "containerd-shim-wasmtime", "containerd-shim-spin", "open-vm-tools"],

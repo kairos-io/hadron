@@ -21,6 +21,15 @@
 #       Prints whether the file changed, and writes changed=true or
 #       changed=false to GITHUB_OUTPUT when that is set.
 #
+#   ruby scripts/kernels.rb canary <kernel version>
+#       Write docker-bake.override.json for a build against the Hadron main
+#       build, which has no release yet: one kernel, the one main ships, whose
+#       toolchain and base image are the `main` tags. Prints whether that
+#       kernel is one the layers are built for already, and writes
+#       needed=true or needed=false to GITHUB_OUTPUT when that is set. A
+#       kernel in kernels.yaml was built from a release, so the canary has
+#       nothing to tell about it.
+#
 # kernels.yaml is YAML, so this is ruby: no shell in this repository reads
 # JSON or YAML.
 
@@ -101,6 +110,20 @@ def add_kernel(list, hadron, kernel)
          "#{list.map { |e| e["kernel"] }.join(", ")}"]
 end
 
+# The kernel of the Hadron main build against the kernels of the releases.
+# Returns [needed, message].
+def canary_needed(list, kernel)
+  kernel = normalize_kernel(kernel)
+  abort "#{kernel.inspect} is not a kernel version" unless kernel.match?(KERNEL_FORMAT)
+
+  known = list.find { |e| e["kernel"] == kernel }
+  if known
+    [false, "Hadron main ships kernel #{kernel}, the kernel of #{known["hadron"]}: the layers are built for it already"]
+  else
+    [true, "Hadron main ships kernel #{kernel}, which no release has: building the kernel-module layers against it"]
+  end
+end
+
 def main(args)
   case args
   in ["override"]
@@ -112,8 +135,13 @@ def main(args)
     write_kernels(list) if changed
     puts message
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("changed=#{changed}") } if ENV["GITHUB_OUTPUT"]
+  in ["canary", kernel]
+    needed, message = canary_needed(load_kernels, kernel)
+    write_override([{ "hadron" => "main", "kernel" => normalize_kernel(kernel) }])
+    puts message
+    File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("needed=#{needed}") } if ENV["GITHUB_OUTPUT"]
   else
-    abort "usage: kernels.rb override | kernels.rb add <hadron release> <kernel version>"
+    abort "usage: kernels.rb override | kernels.rb add <hadron release> <kernel version> | kernels.rb canary <kernel version>"
   end
 end
 

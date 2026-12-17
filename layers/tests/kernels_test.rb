@@ -124,6 +124,35 @@ class KernelsTest < Minitest::Test
                  JSON.parse(File.read(File.join(@dir, "docker-bake.override.json"))))
   end
 
+  # The canary builds the kernel of the Hadron main build, which no release
+  # has shipped yet, with the main tags of the toolchain and the base image.
+  def test_canary_writes_a_main_override_for_a_kernel_no_release_has
+    File.write(File.join(@dir, "kernels.yaml"), "- {hadron: v0.8.1, kernel: 7.3.8}\n")
+    output = File.join(@dir, "out")
+    out, status = script("canary", "7.3.9", env: { "GITHUB_OUTPUT" => output })
+    assert status.success?, out
+    assert_equal "needed=true\n", File.read(output)
+    assert_equal({ "variable" => { "KERNELS" => { "default" => [{ "version" => "7.3.9", "hadron" => "main" }] } } },
+                 JSON.parse(File.read(File.join(@dir, "docker-bake.override.json"))))
+  end
+
+  def test_canary_is_not_needed_for_a_kernel_the_layers_are_built_for
+    File.write(File.join(@dir, "kernels.yaml"), "- {hadron: v0.8.1, kernel: 7.3.8}\n- {hadron: v0.8.0, kernel: 7.3.7}\n")
+    output = File.join(@dir, "out")
+    ["7.3.8", "7.3.7"].each do |kernel|
+      out, status = script("canary", kernel, env: { "GITHUB_OUTPUT" => output })
+      assert status.success?, out
+      assert_match(/the layers are built for it already/, out)
+    end
+    assert_equal "needed=false\nneeded=false\n", File.read(output)
+  end
+
+  def test_canary_refuses_a_bad_kernel
+    File.write(File.join(@dir, "kernels.yaml"), "- {hadron: v0.8.1, kernel: 7.3.8}\n")
+    _, status = script("canary", "latest")
+    refute status.success?
+  end
+
   def test_invalid_files_are_refused
     {
       "a list" => "hadron: v0.8.1\n",

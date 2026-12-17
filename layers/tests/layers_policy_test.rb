@@ -186,7 +186,7 @@ class LayersPolicyTest < Minitest::Test
     assert_equal "${{ steps.check.outputs.slack_text }}", coverage.last.dig("env", "MISSING")
 
     posting = []
-    %w[layers.yml layers-release.yml layers-autobumper.yml].each do |name|
+    %w[layers.yml layers-release.yml layers-autobumper.yml layers-canary.yml].each do |name|
       refute workflow(name).fetch("env", {}).key?("SLACK_RELEASE_WEBHOOK"), "#{name} gives the webhook to every job"
       workflow(name)["jobs"].each do |id, job|
         refute job.fetch("env", {}).key?("SLACK_RELEASE_WEBHOOK"), "#{name} #{id} gives the webhook to every step"
@@ -201,7 +201,35 @@ class LayersPolicyTest < Minitest::Test
         end
       end
     end
-    assert_equal ["layers-release.yml kernel", "layers-release.yml coverage"], posting
+    assert_equal ["layers-release.yml kernel", "layers-release.yml coverage", "layers-canary.yml canary"], posting
+  end
+
+  # The canary builds the kernel-module layers against the Hadron main build.
+  # It must stay a test: nothing published, no registry login, no release key,
+  # and the layers.yml smoke test (the `test` stage) as its only build.
+  def test_canary_workflow_only_tests
+    canary = workflow("layers-canary.yml")
+    assert_equal %w[workflow_dispatch workflow_run], canary.fetch(true) { canary.fetch("on") }.keys.sort
+    assert_equal({ "contents" => "read" }, canary["permissions"])
+    assert_equal ["main"], canary.dig(true, "workflow_run", "branches") || canary.dig("on", "workflow_run", "branches")
+
+    job = canary.dig("jobs", "canary")
+    assert_nil job["environment"], "the canary runs in no environment: it never gets the release key"
+    assert_nil job["permissions"], "the canary gets the read-only token of the workflow"
+    steps = job.fetch("steps")
+    refute(steps.any? { |step| step["uses"].to_s.start_with?("docker/login-action") }, "the canary logs in to no registry")
+
+    bake = steps.find { |step| step["uses"].to_s.start_with?("docker/bake-action") }
+    refute_nil bake, "the canary has no bake step"
+    assert_equal "kernel_modules", bake.dig("with", "targets")
+    assert_equal false, bake.dig("with", "push")
+    set = bake.dig("with", "set")
+    %w[*.target=test *.output=type=cacheonly *.platform=linux/amd64].each { |line| assert_includes set, line }
+
+    modsign = steps.find { |step| step["id"] == "modsign" }
+    assert_equal "./.github/actions/module-signing-key", modsign["uses"]
+    assert_nil modsign["with"], "the canary signs with the public CI key: no key and nothing required"
+    assert_includes steps.first.dig("with", "ref"), "main"
   end
 
   # ---- The bump manifests.
