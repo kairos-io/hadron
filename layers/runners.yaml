@@ -4,8 +4,13 @@
 # run on the GitHub-hosted runners, which are free for a public repository and
 # leave the shared self-hosted VMs to the projects that need them. The layers
 # that compile a lot (fwupd, gpg, zfs) stay on a self-hosted VM, and on a
-# smaller one than before where a smaller one exists. Add a layer to
-# heavy_layers when its build is long enough to justify it.
+# smaller one than before where a smaller one exists. drbd is there for
+# another reason: its kernel module build runs objtool, which has failed with
+# "sigaltstack failed: Out of memory" on the GitHub-hosted amd64 runner in
+# runs of the pull request that brought the layers here, and layers-canary.yml
+# builds it on the heavy machine for the same reason. Add a layer to
+# heavy_layers when its build is long enough to justify it, or fails on a
+# small one.
 light:
   amd64: ubuntu-latest
   arm64: ubuntu-24.04-arm
@@ -13,6 +18,7 @@ heavy:
   amd64: oracle-vm-16cpu-64gb-x86-64
   arm64: oracle-vm-32cpu-128gb-arm64
 heavy_layers:
+  - drbd
   - fwupd
   - gpg
   - zfs
