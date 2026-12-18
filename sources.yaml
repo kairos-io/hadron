@@ -879,7 +879,7 @@ packages:
 
   systemd:
     version_arg: SYSTEMD_VERSION
-    sha256: 116432ee9dce9bfef4c7da7963c6de41899ab44197f2876ee99545707a5c7c1f
+    sha256: 0749f85aab882f95d0125077682276e4b3553af9e818ac10a8e16844f46c6851
     urls:
       - https://github.com/systemd/systemd/archive/refs/tags/v${version}.tar.gz
     filename: systemd.tar.gz
