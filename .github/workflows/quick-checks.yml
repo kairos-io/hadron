@@ -109,6 +109,21 @@ jobs:
             fi
           done
           exit $FAILED
+      - name: Verify every kernel has fanotify, which udev uses for device watches
+        run: |
+          # kairos-io/kairos#6367: systemd 263 watches device nodes with
+          # fanotify and falls back to inotify only for now. A later release
+          # drops the fallback, so every kernel needs CONFIG_FANOTIFY=y.
+          FAILED=0
+          for cfg in files/kernel/*.config; do
+            if ! grep -q '^CONFIG_FANOTIFY=y' "$cfg"; then
+              echo "ERROR: $cfg is missing CONFIG_FANOTIFY=y"
+              FAILED=1
+            else
+              echo "OK: $cfg has CONFIG_FANOTIFY=y"
+            fi
+          done
+          exit $FAILED
       - name: Verify every kernel with fbdev core provides /dev/fb*
         run: |
           # kairos-io/kairos#5526: fbcon and DRM fbdev emulation register fb0,
