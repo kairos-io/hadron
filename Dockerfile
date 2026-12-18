@@ -3727,7 +3727,6 @@ RUN /usr/bin/meson setup buildDir \
       -D ptybroker=disabled \
       -D storage=disabled \
       -D report=disabled \
-      -D measure=disabled \
       -D clonesetup=disabled \
       -D integritysetup=disabled \
       -D battery-check=disabled \
