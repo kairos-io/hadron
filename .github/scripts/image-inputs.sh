@@ -50,6 +50,7 @@ while IFS= read -r f; do
 	tests/*.go | tests/go.mod | tests/go.sum) needs=true ;;        # boot and structure specs
 	# ---- Cannot reach the image or the pipeline. The quick checks cover them.
 	docs/* | examples/* | updatecli.d/*) ;;
+	layers/*) ;;                                                   # .dockerignore drops it; layers.yml builds it
 	.github/workflows/* | .github/scripts/*) ;;
 	.github/CODEOWNERS | .github/dependabot.yml | .github/*.md) ;;
 	hack/*) ;;

@@ -5,7 +5,9 @@
 #
 # Sources:
 #   firmware.json <- https://kairos-io.github.io/hadron-firmware/data.json
-#   layers.json   <- https://kairos-io.github.io/hadron-layers/releases.json
+#   layers.json   <- docs/static/layers/releases.json when the workflow built it
+#                    (layers/site/build-data.sh), else
+#                    https://kairos-io.github.io/hadron-layers/releases.json
 set -eu
 
 ROOT="${HADRON_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
@@ -30,6 +32,11 @@ fetch() {
 }
 
 fetch "$FIRMWARE_URL" "$OUT/firmware.json"
-fetch "$LAYERS_URL"   "$OUT/layers.json"
+if [ -s "$ROOT/docs/static/layers/releases.json" ]; then
+  echo "Using the layers catalog built from this repository" >&2
+  cp "$ROOT/docs/static/layers/releases.json" "$OUT/layers.json"
+else
+  fetch "$LAYERS_URL" "$OUT/layers.json"
+fi
 
 echo "OK: firmware + layers snapshots written to $OUT" >&2

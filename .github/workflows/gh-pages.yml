@@ -19,6 +19,9 @@ on:
       - 'hack/gen-components.sh'
       - 'hack/gen-snapshot.sh'
       - 'hack/gen-external.sh'
+      - 'layers/site/**'
+      - 'layers/docker-bake.hcl'
+      - 'layers/kernels.yaml'
       - 'hack/components-template.html'
       - '.github/workflows/gh-pages.yml'
   # Rebuild on a schedule so external firmware/layers snapshots (fetched by
@@ -26,12 +29,24 @@ on:
   # repo changes. Every 2 hours keeps data at most ~2h stale.
   schedule:
     - cron: '0 */2 * * *'
+  # A layers build that published something is in the catalog right away, not
+  # after the next schedule. It checks out the default branch and reads nothing
+  # of the triggering run.
+  workflow_run:  # zizmor: ignore[dangerous-triggers] checks out the default branch, never the triggering run's code, and reads nothing of the run
+    workflows:
+      - Build and push layer images
+    types:
+      - completed
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  # The catalog of the layers reads the versions of their packages.
+  packages: read
 
 concurrency:
   group: "pages"
@@ -67,6 +82,28 @@ jobs:
 
       - name: Generate component snapshots
         run: ./hack/gen-snapshot.sh
+
+      # The catalog of the published layers, built here from the layer
+      # packages and the layers directory, instead of being fetched from the
+      # page of hadron-layers. It is served as /layers/releases.json, the file
+      # Kairos reads as its default extension catalog, next to the index page
+      # of the layers (/layers/), and the components page lists its layers from it. It is built from what is published, so the
+      # schedule keeps it fresh. When it fails (a token that cannot read the
+      # packages), the page of hadron-layers is used as before.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the layers catalog
+        continue-on-error: true
+        working-directory: ./layers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p ../docs/static/layers
+          ruby scripts/kernels.rb override
+          ./site/build-data.sh ../docs/static/layers/releases.json
+          cp site/index.html ../docs/static/layers/index.html
 
       - name: Fetch firmware + layers snapshots
         run: ./hack/gen-external.sh

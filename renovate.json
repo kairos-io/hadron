@@ -11,6 +11,13 @@
       "enabled": false
     },
     {
+      "description": "layers/ takes the Hadron release from docker-bake.hcl, which updatecli moves, and the kernels from kernels.yaml, which the layers release workflow updates. The build argument defaults in the kernel-module layer Dockerfiles are for standalone builds, and a bump of one on its own breaks the release and kernel pairing.",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["layers/**"],
+      "matchPackageNames": ["ghcr.io/kairos-io/hadron", "ghcr.io/kairos-io/hadron-toolchain"],
+      "enabled": false
+    },
+    {
       "matchDepTypes": ["action"],
       "pinDigests": true
     }
