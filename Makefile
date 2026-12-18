@@ -22,7 +22,7 @@ IMAGE_NAME ?= hadron:local
 # three after the whole Makefile and the command line have set them.
 PULL_IMAGE_NAME ?= ghcr.io/kairos-io/hadron$(if $(filter cloud,$(KERNEL_TYPE)),-cloud)$(if $(filter fips,$(FIPS)),-fips)$(if $(filter systemd,$(BOOTLOADER)),-trusted):main
 INIT_IMAGE_NAME ?= hadron-init
-AURORA_IMAGE ?= quay.io/kairos/auroraboot:v0.28.0
+AURORA_IMAGE ?= quay.io/kairos/auroraboot:v4.9.3
 TARGET ?= default
 JOBS ?= $(shell nproc)
 ## Optional load cap forwarded to make -l inside the build. Empty means no cap.
