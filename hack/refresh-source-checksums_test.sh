@@ -7,6 +7,11 @@ set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 REFRESH="$SCRIPT_DIR/refresh-source-checksums.sh"
 
+# The refresher appends to $GITHUB_STEP_SUMMARY when it drops a bump. In CI
+# that is the real job summary, and the fixture packages (gamma, bash 5.4)
+# would show up in it. Only the run that checks the summary sets its own.
+unset GITHUB_STEP_SUMMARY
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
