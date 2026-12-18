@@ -1,9 +1,13 @@
 name: Build and push layer images
 
 # The layers live in layers/ and are built here, never by the Hadron image
-# workflows: .dockerignore drops layers/ from the Hadron build context, and the
-# path filters below keep this workflow off pull requests and pushes that do
-# not touch the layers.
+# workflows: .dockerignore drops layers/ from the Hadron build context.
+#
+# The workflow runs on every pull request, so that its layers-ci check, a
+# required check on main, always reports. A pull request that does not touch
+# layers/ or this file only runs the changes job, and layers-ci passes. The
+# merge queue passes layers-ci at once too: the pull request already passed it.
+# Pushes keep their path filter, nothing requires the check there.
 #
 # A new Hadron kernel reaches the kernel-module layers through layers/kernels.yaml:
 # layers-release.yml opens a pull request that adds it when a release changes
@@ -13,9 +17,7 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - 'layers/**'
-      - '.github/workflows/layers.yml'
+  merge_group:
   push:
     branches:
       - main
@@ -47,12 +49,59 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the layers are built on this run. A pull request builds them when it
+  # changes layers/ or this file, every other event always does, and the merge
+  # queue never does: the pull request was checked before it was queued.
+  # The changed files come from the API, so nothing is checked out.
+  changes:
+    name: Changed layers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      layers: ${{ steps.filter.outputs.layers }}
+    steps:
+      # The filter is a script of the repository, so a pull request has to
+      # check it out; the files come from the API all the same.
+      - name: Checkout code
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check whether the layers changed
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # The default shell has no pipefail: without it a failed gh api feeds
+          # the script an empty list, it prints false, and layers-ci passes.
+          set -o pipefail
+          case "$EVENT_NAME" in
+            pull_request)
+              # A renamed file counts under its old name too: a pull request that
+              # moves a file out of layers/ still changes the layers.
+              layers=$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[] | .filename, (.previous_filename // empty)' | sh .github/scripts/layers-changed.sh)
+              ;;
+            merge_group) layers=false ;;
+            *) layers=true ;;
+          esac
+          echo "layers=${layers}" >> "$GITHUB_OUTPUT"
+          echo "layers changed: ${layers}"
+
   # Plan the builds: every layer directory once per arch, and every
   # kernel-module layer (KERNEL_LAYERS in layers/docker-bake.hcl) once per
   # kernel of layers/kernels.yaml as well, skipping a build already
   # published from the same recipe. See layers/scripts/layer-matrix.rb.
   discover:
     name: Discover layers
+    needs: changes
+    if: ${{ needs.changes.outputs.layers == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -124,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(needs.discover.outputs.build_matrix) }}
+        include: ${{ fromJson(needs.discover.outputs.build_matrix || '[]') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -314,7 +363,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(needs.discover.outputs.merge_matrix) }}
+        include: ${{ fromJson(needs.discover.outputs.merge_matrix || '[]') }}
     steps:
       # An entry with build false was not built on this run: it is the newest
       # kernel build of a layer, already published, and only its plain tag is
@@ -417,24 +466,37 @@ jobs:
         run: docker buildx imagetools inspect "$REGISTRY/$LAYER:$TAG"
 
   # One check that does not change when a layer, a kernel or an arch is added.
-  # Green only when discover and every build succeeded, and outside a pull
-  # request when every manifest merge succeeded too. A skipped build is a run
-  # with nothing to build, and discover is checked on its own.
+  # Green when the layers did not change on this run (a pull request that does
+  # not touch them, or the merge queue), and otherwise only when discover and
+  # every build succeeded, and outside a pull request when every manifest
+  # merge succeeded too. A skipped build is a run with nothing to build, and
+  # discover is checked on its own.
   layers-ci:
     name: layers-ci
     if: always()
-    needs: [discover, build, merge]
+    needs: [changes, discover, build, merge]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Every required job passed
         env:
+          CHANGES: ${{ needs.changes.result }}
+          LAYERS: ${{ needs.changes.outputs.layers }}
           DISCOVER: ${{ needs.discover.result }}
           BUILD: ${{ needs.build.result }}
           MERGE: ${{ needs.merge.result }}
           EVENT: ${{ github.event_name }}
         run: |
+          echo "changes: $CHANGES, layers changed: $LAYERS"
+          if [[ "$CHANGES" != success ]]; then
+            echo "::error title=layers-ci::The changed-files check did not pass: $CHANGES"
+            exit 1
+          fi
+          if [[ "$LAYERS" != true ]]; then
+            echo "The layers are not part of this run, nothing to check."
+            exit 0
+          fi
           echo "discover: $DISCOVER, build: $BUILD, merge: $MERGE"
           failed=()
           [[ "$DISCOVER" == success ]] || failed+=(discover)
