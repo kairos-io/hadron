@@ -23,6 +23,7 @@ case "$*" in
       */git:2.52.0*) echo '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.base.name":"ghcr.io/kairos-io/hadron-toolchain:v0.5.0"}}}}' ;;
       */drbd:9.3.5-k7.3.8*|*/drbd:9.3.5\ *) echo '{"linux/amd64":{"config":{"Labels":{"io.kairos.hadron.layer.kernel-compat":"7.3.8"}}}}' ;;
       */drbd:9.3.5-k7.3.7*) echo '{"linux/amd64":{"config":{"Labels":{"io.kairos.hadron.layer.kernel-compat":"7.3.7"}}}}' ;;
+      */drbd:9.3.4*) echo '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.base.name":"ghcr.io/kairos-io/hadron-toolchain:v0.5.0"}}}}' ;;
       *) echo '{}' ;;
     esac
     ;;
@@ -49,7 +50,7 @@ case "$*" in
   *hadron-layers%2Fgit/versions*)
     echo '[{"name":"sha256:layergit","created_at":"2026-08-01T00:00:00Z","metadata":{"container":{"tags":["2.55.0","latest","main"]}}},{"name":"sha256:layergit54","created_at":"2026-07-01T00:00:00Z","metadata":{"container":{"tags":["2.54.0"]}}},{"name":"sha256:layergit53","created_at":"2026-06-01T00:00:00Z","metadata":{"container":{"tags":["2.53.0"]}}},{"name":"sha256:layergit52","created_at":"2026-05-01T00:00:00Z","metadata":{"container":{"tags":["2.52.0"]}}},{"name":"sha256:prbuild","created_at":"2026-08-04T00:00:00Z","metadata":{"container":{"tags":["pr-967","sha-0ae01f5"]}}}]' ;;
   *hadron-layers%2Fdrbd/versions*)
-    echo '[{"name":"sha256:drbd8","created_at":"2026-08-03T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.8","9.3.5"]}}},{"name":"sha256:drbd7","created_at":"2026-08-02T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.7"]}}}]' ;;
+    echo '[{"name":"sha256:drbd8","created_at":"2026-08-03T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.8","9.3.5"]}}},{"name":"sha256:drbd7","created_at":"2026-08-02T00:00:00Z","metadata":{"container":{"tags":["9.3.5-k7.3.7"]}}},{"name":"sha256:drbd4","created_at":"2026-07-02T00:00:00Z","metadata":{"container":{"tags":["9.3.4"]}}},{"name":"sha256:drbd3","created_at":"2026-06-02T00:00:00Z","metadata":{"container":{"tags":["9.3.3"]}}}]' ;;
   *hadron-layers%2Fzfs/versions*)
     exit 1 ;;
   *hadron-layers%2Fsysext%2Fgit/versions*)
@@ -71,8 +72,9 @@ esac
 EOF
 chmod +x "$test_dir/bin/docker" "$test_dir/bin/gh" "$test_dir/bin/curl"
 
-# 2.54.0 has no label: the backfill file names its kernel series.
-echo '{"git":{"2.54.0":"7.9.x"}}' > "$test_dir/backfill.json"
+# drbd 9.3.3 has no label: the backfill file names its kernel series. git 2.54.0
+# is in the backfill file too, but git has no kernel module, so it is ignored.
+echo '{"drbd":{"9.3.3":"7.1.x"},"git":{"2.54.0":"7.9.x"}}' > "$test_dir/backfill.json"
 
 output="$test_dir/releases.json"
 (cd "$layers_dir" && BACKFILL="$test_dir/backfill.json" PATH="$test_dir/bin:$PATH" REPO=kairos-io/hadron ./site/build-data.sh "$output")
@@ -84,7 +86,7 @@ check '[.layers[].name] == ["drbd", "git", "zfs"]'
 
 # A kernel build keeps its kernel, a plain tag has none, and the layer's range
 # comes from KERNEL_LAYERS.
-check '(.layers[] | select(.name == "drbd") | .tags | map({tag, kernel}) | sort_by(.tag)) == [{"tag":"9.3.5","kernel":null},{"tag":"9.3.5-k7.3.7","kernel":"7.3.7"},{"tag":"9.3.5-k7.3.8","kernel":"7.3.8"}]'
+check '(.layers[] | select(.name == "drbd") | .tags | map({tag, kernel}) | sort_by(.tag)) == [{"tag":"9.3.3","kernel":null},{"tag":"9.3.4","kernel":null},{"tag":"9.3.5","kernel":null},{"tag":"9.3.5-k7.3.7","kernel":"7.3.7"},{"tag":"9.3.5-k7.3.8","kernel":"7.3.8"}]'
 check '(.layers[] | select(.name == "drbd") | .latest) == "9.3.5"'
 check '(.layers[] | select(.name == "zfs") | .kernel_compat) == "<= 7.3.x"'
 
@@ -94,11 +96,16 @@ check '(.layers[] | select(.name == "zfs") | .kernel_compat) == "<= 7.3.x"'
 # carries the compat of its latest tag, and falls back to the KERNEL_LAYERS
 # range (zfs above) only when nothing is published.
 check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.55.0") | [.hadron_compat, .kernel_compat]) == [">=0.6.1", "7.3.x"]'
-check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.54.0") | .kernel_compat) == "7.9.x"'
-check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.52.0") | .kernel_compat) == "7.2.x"'
+# A layer without a kernel module makes no kernel claim unless its image says
+# so: the kernel of the Hadron release it was built next to is not a
+# requirement, and neither is the backfill file.
+check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.54.0") | .kernel_compat) == "*"'
+check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.52.0") | .kernel_compat) == "*"'
 check '(.layers[] | select(.name == "git") | .tags[] | select(.tag == "2.53.0") | [.hadron_compat, .kernel_compat]) == ["*", "*"]'
 check '(.layers[] | select(.name == "git") | [.hadron_compat, .kernel_compat]) == [">=0.6.1", "7.3.x"]'
-check '(.layers[] | select(.name == "drbd") | .tags | map({tag, kernel_compat}) | sort_by(.tag)) == [{"tag":"9.3.5","kernel_compat":"7.3.8"},{"tag":"9.3.5-k7.3.7","kernel_compat":"7.3.7"},{"tag":"9.3.5-k7.3.8","kernel_compat":"7.3.8"}]'
+# A kernel-module layer falls back to the backfill file (9.3.3), else to the
+# kernel series of the Hadron release its toolchain base names (9.3.4).
+check '(.layers[] | select(.name == "drbd") | .tags | map({tag, kernel_compat}) | sort_by(.tag)) == [{"tag":"9.3.3","kernel_compat":"7.1.x"},{"tag":"9.3.4","kernel_compat":"7.2.x"},{"tag":"9.3.5","kernel_compat":"7.3.8"},{"tag":"9.3.5-k7.3.7","kernel_compat":"7.3.7"},{"tag":"9.3.5-k7.3.8","kernel_compat":"7.3.8"}]'
 check '(.layers[] | select(.name == "drbd") | .kernel_compat) == "7.3.8"'
 
 # Sysext artifacts are matched to the tag they were pushed with, kernel build
