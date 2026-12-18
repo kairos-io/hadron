@@ -22,7 +22,7 @@ IMAGE_NAME ?= hadron:local
 # three after the whole Makefile and the command line have set them.
 PULL_IMAGE_NAME ?= ghcr.io/kairos-io/hadron$(if $(filter cloud,$(KERNEL_TYPE)),-cloud)$(if $(filter fips,$(FIPS)),-fips)$(if $(filter systemd,$(BOOTLOADER)),-trusted):main
 INIT_IMAGE_NAME ?= hadron-init
-AURORA_IMAGE ?= quay.io/kairos/auroraboot:v0.28.0
+AURORA_IMAGE ?= quay.io/kairos/auroraboot:v4.9.3
 TARGET ?= default
 JOBS ?= $(shell nproc)
 ## Optional load cap forwarded to make -l inside the build. Empty means no cap.
@@ -143,6 +143,7 @@ targets:
 	@echo "components: Generate components.json + components.md for the working tree"
 	@echo "test-components: Run the component-generator shell test"
 	@echo "test-image-inputs: Verify the path gate's skip list against the Dockerfile and PR_multiarch.yml"
+	@echo "test-layers-changed: Verify the check that tells layers.yml whether a pull request touches the layers"
 	@echo "test-source-checksums: Verify the sources.yaml checksum refresher the autobumper runs"
 	@echo "test-patch-headers: Verify every patch under patches/ carries a header"
 	@echo "test-make-helpers: Verify make help, run-qemu's ISO pick, and that bump-deps is gone"
@@ -211,6 +212,10 @@ test-rulesets: ## Verify the ruleset files require code owner review and a fresh
 .PHONY: test-image-inputs
 test-image-inputs: ## Verify the path gate's skip list against the Dockerfile and PR_multiarch.yml
 	@sh ./tests/image-inputs_test.sh
+
+.PHONY: test-layers-changed
+test-layers-changed: ## Verify the check that tells layers.yml whether a pull request touches the layers
+	@sh ./tests/layers-changed_test.sh
 
 .PHONY: test-source-checksums
 test-source-checksums: ## Verify the sources.yaml checksum refresher the autobumper runs

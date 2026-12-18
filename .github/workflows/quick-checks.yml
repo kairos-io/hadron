@@ -70,6 +70,8 @@ jobs:
         run: make test-copy-context
       - name: Verify the image-input skip list matches what the build reads
         run: make test-image-inputs
+      - name: Verify the check that tells layers.yml whether the layers changed
+        run: make test-layers-changed
       - name: Verify every updatecli shell source fails on empty output
         run: make test-updatecli-sources
       - name: Verify the component-manifest generator

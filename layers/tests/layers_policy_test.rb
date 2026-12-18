@@ -61,11 +61,15 @@ class LayersPolicyTest < Minitest::Test
     refute_match(%r{^\s*(COPY|ADD)\s[^\n]*\blayers/}, File.read(File.join(REPO, "Dockerfile")))
   end
 
-  def test_layers_workflow_runs_only_for_layer_changes
+  # layers-ci is a required check, so pull requests and the merge queue run the
+  # workflow every time and its changes job decides whether the layers are
+  # built. That file filter is tested by `make test-layers-changed`.
+  def test_layers_workflow_triggers
     on = triggers("layers.yml")
-    want = ["layers/**", ".github/workflows/layers.yml"]
-    assert_equal want, on.dig("pull_request", "paths")
-    assert_equal want, on.dig("push", "paths")
+    assert_equal ["layers/**", ".github/workflows/layers.yml"], on.dig("push", "paths")
+    assert on.key?("pull_request"), "layers.yml must run on pull requests"
+    assert_nil on.dig("pull_request", "paths"), "a path filter on pull_request leaves the required layers-ci check pending"
+    assert on.key?("merge_group"), "layers.yml must run in the merge queue, or the required layers-ci check never reports there"
   end
 
   # The Hadron autobumper runs updatecli.d at the root and the layers one runs
