@@ -1,0 +1,179 @@
+name: Test the layers against the Hadron main build
+
+# The kernel-module layers (drbd, zfs: KERNEL_LAYERS in layers/docker-bake.hcl)
+# are built from the toolchain image of a Hadron release, and the first time
+# they meet a new kernel is the pull request layers-release.yml opens after
+# that release. A kernel that breaks a module is found a release too late.
+#
+# This builds and load-tests the layers against the Hadron main build, whose
+# kernel no release has shipped yet, as soon as that build has published its
+# toolchain and base images (the `main` tags). The kernel is the one of the
+# commit those images were built from, which is not always the head of main.
+# It publishes nothing and pushes nothing: it is the smoke test of layers.yml
+# run for the kernel of main, on amd64 only. It does nothing while main ships a kernel the layers
+# are built for already (scripts/kernels.rb canary), so it runs after a kernel
+# bump and not after every merge. A manual run with `force` builds anyway,
+# for a change of the toolchain that keeps the kernel.
+#
+# When it fails it posts to Slack (the SLACK_RELEASE_WEBHOOK secret, the
+# channel release.yml posts to): a release of this kernel would leave the
+# layers without a build, and there is time to fix the layer or hold the
+# kernel back.
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] checks out main, never the triggering run's code, and reads nothing of the run
+    workflows:
+      - Build main and release images
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even when main ships a kernel the layers are built for already
+        type: boolean
+        default: false
+
+# A newer main build replaces a canary that is still running.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Read the kernel of main
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      kernel: ${{ steps.main.outputs.kernel }}
+      needed: ${{ steps.main.outputs.needed }}
+      runner: ${{ steps.main.outputs.runner }}
+    steps:
+      # The history, to read the Dockerfile of the commit the main images were
+      # built from.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The kernel the layers are built against is the one in the `main` images,
+      # not the one in the Dockerfile of main now. A main build takes hours and
+      # a newer push waits for it, so a kernel bump merged during a build is
+      # in main already while the images the build publishes still ship the
+      # old kernel. Pairing that kernel with those images fails the build for
+      # a reason that is not real. The images say which commit they were built
+      # from (the revision label), so read the Dockerfile of that commit.
+      - name: Read the kernel and decide
+        id: main
+        working-directory: layers
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          revision=$(docker buildx imagetools inspect ghcr.io/kairos-io/hadron-toolchain:main --format '{{json .Image}}' |
+            jq -r '(.config // .["linux/amd64"].config).Labels["org.opencontainers.image.revision"] // empty')
+          if [[ ! "$revision" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::hadron-toolchain:main has no org.opencontainers.image.revision label, so the commit it was built from is not known"
+            exit 1
+          fi
+          kernel=$(git show "${revision}:Dockerfile" | sed -n 's/^ARG KERNEL_VERSION=\([0-9][0-9.]*\).*/\1/p' | head -1)
+          if [[ -z "$kernel" ]]; then
+            echo "::error::no ARG KERNEL_VERSION in the Dockerfile of ${revision}, the commit hadron-toolchain:main was built from"
+            exit 1
+          fi
+          echo "hadron-toolchain:main was built from ${revision}, which ships kernel ${kernel}"
+          ruby scripts/kernels.rb canary "$kernel"
+          if [[ "$FORCE" == "true" ]]; then
+            sed -i 's/^needed=.*/needed=true/' "$GITHUB_OUTPUT"
+          fi
+          echo "kernel=${kernel}" >> "$GITHUB_OUTPUT"
+          # The machine of the heavy layers: zfs needs it, and drbd builds on
+          # it too, so neither runs out of memory on a small runner.
+          echo "runner=$(ruby -ryaml -e 'puts YAML.safe_load_file("runners.yaml").dig("heavy", "amd64")')" >> "$GITHUB_OUTPUT"
+
+  canary:
+    name: Build the layers on kernel ${{ needs.plan.outputs.kernel }} of main
+    needs: plan
+    if: needs.plan.outputs.needed == 'true'
+    runs-on: ${{ needs.plan.outputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # One kernel, the one of main, with the main tags of the toolchain and
+      # the base image, for bake.
+      - name: Write the kernel list for bake
+        working-directory: layers
+        env:
+          KERNEL: ${{ needs.plan.outputs.kernel }}
+        run: ruby scripts/kernels.rb canary "$KERNEL"
+
+      # A layer whose kernel range excludes this kernel has no target, so the
+      # build below leaves it out and stays green. Say so: a release with this
+      # kernel would ship without that layer.
+      - name: Name the layers left out
+        id: gaps
+        working-directory: layers
+        env:
+          KERNEL: ${{ needs.plan.outputs.kernel }}
+        run: ruby scripts/canary-gaps.rb main "$KERNEL"
+
+      # The load test boots the kernel of main. Like a pull request, this
+      # signs with the public CI key and publishes nothing.
+      - name: Select the kernel module signing key
+        id: modsign
+        uses: ./.github/actions/module-signing-key
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The `test` stage builds the module against the kernel tree of main and
+      # loads it into the kernel of the main image in QEMU, see
+      # layers/scripts/kernel-load-test/README.md. A layer whose kernel range
+      # excludes this kernel has no target and is left out, as in layers.yml.
+      - name: Test the kernel-module layers on main
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        env:
+          MODULE_SIGNING_CERT_FPR: ${{ steps.modsign.outputs.fingerprint }}
+        with:
+          source: layers
+          targets: kernel_modules
+          push: false
+          set: |
+            *.target=test
+            *.output=type=cacheonly
+            *.platform=linux/amd64
+            *.secrets=id=module-signing-key,src=${{ steps.modsign.outputs.file }}
+
+      - name: Tell Slack
+        if: ${{ !cancelled() && (failure() || steps.gaps.outputs.slack_text != '') }}
+        env:
+          SLACK_RELEASE_WEBHOOK: ${{ secrets.SLACK_RELEASE_WEBHOOK }}
+          KERNEL: ${{ needs.plan.outputs.kernel }}
+          FAILED: ${{ job.status == 'failure' }}
+          GAPS: ${{ steps.gaps.outputs.slack_text }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          text="${GAPS}"
+          if [ "${FAILED}" = "true" ]; then
+            text="The kernel-module layers (drbd, zfs) do not build or load on the Hadron main build, which ships kernel ${KERNEL}. A release with this kernel would have no layers for it. ${text}"
+          fi
+          url="${RUN_URL}"
+          if [ -z "${SLACK_RELEASE_WEBHOOK:-}" ]; then
+            echo "::warning::${text} ${url}"
+            exit 0
+          fi
+          if ! curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data "$(jq -n --arg t "${text}" --arg u "${url}" '{text:$t,url:$u}')" \
+            "${SLACK_RELEASE_WEBHOOK}"; then
+            echo "::warning::Slack post failed: ${text} ${url}"
+          fi

@@ -1,6 +1,10 @@
 .github/
 docs/
 examples/
+# The layers are built by .github/workflows/layers.yml from their own
+# directories. Keeping them out of this context means a layer change never
+# touches the Hadron image build or its cache.
+layers/
 tests/
 # The Dockerfile test1 stage copies the gcc sanity check source.
 !tests/gcc/

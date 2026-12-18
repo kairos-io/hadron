@@ -49,7 +49,8 @@ for p in README.md DEV.md docs/src/index.md examples/hetzner-cloud/Dockerfile up
 	.github/CODEOWNERS hack/check-patch-headers.sh hack/gen-manifests_shipped_test.sh \
 	tests/make-helpers.sh tests/autobumper-changelog_test.rb Makefile renovate.json \
 	files/kernel/cloud.config files/kernel/default-arm64.config files/kernel/cloud-riscv64.config \
-	files/openssl/openssl.cnf.fips; do
+	files/openssl/openssl.cnf.fips layers/drbd/Dockerfile layers/docker-bake.hcl layers/scripts/layer-matrix.rb \
+	.github/workflows/layers.yml; do
 	expect false "$p"
 done
 # One file that needs the image outweighs any number that do not.
