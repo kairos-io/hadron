@@ -3,7 +3,8 @@ name: AuroraBoot image used to build sysexts
 
 sources:
   auroraboot:
-    # The build workflow runs `auroraboot sysext` from this image. Track the
+    # The build workflow runs `auroraboot sysext` from this image, pinned as
+    # `publishing.sysext.tool` in layers/publishing.yaml. Track the
     # newest plain vX.Y.Z tag: releases also publish per-arch tags such as
     # v0.31.0-amd64, and the multi-arch tag can lag behind them, so the
     # strict filter keeps the pin on a tag that exists for both platforms.
@@ -21,11 +22,11 @@ sources:
       repository: AuroraBoot
 
 targets:
-  build_workflow:
-    name: 'AuroraBoot tag in layers.yml updated to {{ source "auroraboot" }}'
+  publishing:
+    name: 'AuroraBoot tag in publishing.yaml updated to {{ source "auroraboot" }}'
     kind: file
     spec:
-      file: ../.github/workflows/layers.yml
-      matchpattern: 'AURORABOOT_IMAGE: quay\.io/kairos/auroraboot:v[0-9.]+'
-      replacepattern: 'AURORABOOT_IMAGE: quay.io/kairos/auroraboot:{{ source "auroraboot" }}'
+      file: publishing.yaml
+      matchpattern: 'tool: quay\.io/kairos/auroraboot:v[0-9.]+'
+      replacepattern: 'tool: quay.io/kairos/auroraboot:{{ source "auroraboot" }}'
     sourceid: auroraboot

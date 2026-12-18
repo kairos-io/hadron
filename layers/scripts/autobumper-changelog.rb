@@ -51,7 +51,8 @@ require "cgi"
 #   - the action (`actions/checkout`) of a `uses: actions/checkout@v7` line,
 #   - the variable of the manifest's hcl target for a `default = "v1"` line of
 #     that file (hcl_vars maps file => variable),
-#   - the NAME of a `NAME_IMAGE: registry/image:tag` line.
+#   - the NAME of a `NAME_IMAGE: registry/image:tag` line,
+#   - NAME_IMAGE for a `tool: registry/name:tag` line (publishing.yaml).
 def parse_bumps(diff_text, hcl_vars = {})
   removed = {}
   added = {}
@@ -112,6 +113,10 @@ def bump_line(text, file, hcl_vars, current_var = nil)
     [match[1], match[2]]
   elsif (match = text.match(/\A([A-Z][A-Z0-9_]*_IMAGE):\s*\S+:([^\s:]+)\z/))
     [match[1], match[2]]
+  elsif (match = text.match(%r{\Atool:\s*\S*?/([\w.-]+):([^\s:/]+)\z}))
+    # The `tool: registry/name:tag` line of layers/publishing.yaml is named
+    # like an `..._IMAGE` variable: NAME_IMAGE.
+    ["#{match[1].upcase.tr('.-', '__')}_IMAGE", match[2]]
   elsif (match = text.match(/\Adefault\s*=\s*"([^"]+)"\z/)) && (var = hcl_variable(hcl_vars[file], current_var))
     [var, match[1]]
   end
