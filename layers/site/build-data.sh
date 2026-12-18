@@ -97,20 +97,25 @@ BACKFILL="${BACKFILL:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/compat-backf
 ## one kernel series and a later tag for another. The labels are read from the
 ## published image itself. A tag built before the labels existed has none, so
 ## its kernel series comes from compat-backfill.json, else from the Hadron
-## release its toolchain base image names. If both fail the tag makes no claim
-## ("*").
+## release its toolchain base image names. If both fail, or the layer has no
+## kernel module, the tag makes no claim ("*").
 compat_per_tag() {
-  local image="$1" tags="$2" tag labels base ver hc kc out='[]'
+  local image="$1" tags="$2" tag labels base ver hc kc kernel_layer out='[]'
   while IFS= read -r tag; do
     labels=$(docker buildx imagetools inspect "${image}:${tag}" --format '{{json .Image}}' 2>/dev/null \
       | jq -c 'if type == "object" then ([.[]? | .config.Labels? // empty] | first) // {} else {} end' 2>/dev/null) || labels='{}'
     [[ -n "$labels" ]] || labels='{}'
     hc=$(jq -r '.["io.kairos.hadron.layer.hadron-compat"] // ""' <<<"$labels")
     kc=$(jq -r '.["io.kairos.hadron.layer.kernel-compat"] // ""' <<<"$labels")
-    if [[ -z "$kc" && -f "$BACKFILL" ]]; then
+    ## Only a kernel-module layer (KERNEL_LAYERS) depends on a kernel. For any
+    ## other layer no label means no claim, not the kernel of the Hadron release
+    ## it was built next to.
+    kernel_layer=false
+    jq -e --arg l "${image##*/}" 'has($l)' <<<"$kernel_ranges" >/dev/null && kernel_layer=true
+    if [[ -z "$kc" && "$kernel_layer" == true && -f "$BACKFILL" ]]; then
       kc=$(jq -r --arg l "${image##*/}" --arg t "$tag" '.[$l][$t] // ""' "$BACKFILL")
     fi
-    if [[ -z "$kc" ]]; then
+    if [[ -z "$kc" && "$kernel_layer" == true ]]; then
       base=$(jq -r '.["org.opencontainers.image.base.name"] // ""' <<<"$labels")
       ver="${base##*:}"
       [[ "$ver" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && kc=$(kernel_series_of "$ver")

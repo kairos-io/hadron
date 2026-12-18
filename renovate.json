@@ -21,5 +21,15 @@
       "matchDepTypes": ["action"],
       "pinDigests": true
     }
+  ],
+  "customManagers": [
+    {
+      "description": "The AuroraBoot image that builds the ISOs: the make targets and the CI jobs that build the test ISOs. The layers build pins its own copy in layers/publishing.yaml, which the layers autobumper moves.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Makefile$/", "/^\\.github/workflows/PR_multiarch\\.yml$/"],
+      "matchStrings": ["(?<depName>quay\\.io/kairos/auroraboot):(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)\\b"],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    }
   ]
 }
