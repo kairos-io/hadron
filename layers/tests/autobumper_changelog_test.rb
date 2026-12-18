@@ -103,6 +103,18 @@ class LayersAutobumperChangelogTest < Minitest::Test
     assert_equal [bump("AURORABOOT_IMAGE", "v0.30.0", "v0.31.0")], parse_bumps(diff)
   end
 
+  # The AuroraBoot pin moved from layers.yml to publishing.yaml, as `tool:`.
+  def test_tool_lines
+    diff = <<~DIFF
+      --- a/publishing.yaml
+      +++ b/publishing.yaml
+      @@ -8 +8 @@
+      -    tool: quay.io/kairos/auroraboot:v4.9.2
+      +    tool: quay.io/kairos/auroraboot:v4.9.3
+    DIFF
+    assert_equal [bump("AURORABOOT_IMAGE", "v4.9.2", "v4.9.3")], parse_bumps(diff)
+  end
+
   def test_display_names
     assert_equal "libgpg-error", display_name("LIBGPG_ERROR_VERSION")
     assert_equal "auroraboot", display_name("AURORABOOT_IMAGE")
