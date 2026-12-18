@@ -79,6 +79,9 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          # The default shell has no pipefail: without it a failed gh api feeds
+          # the script an empty list, it prints false, and layers-ci passes.
+          set -o pipefail
           case "$EVENT_NAME" in
             pull_request)
               layers=$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[].filename' | sh .github/scripts/layers-changed.sh)
