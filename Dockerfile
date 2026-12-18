@@ -3724,6 +3724,15 @@ RUN /usr/bin/meson setup buildDir \
       -D pstore=false \
       -D sysupdated=disabled \
       -D importd=false \
+      -D ptybroker=disabled \
+      -D storage=disabled \
+      -D report=disabled \
+      -D clonesetup=disabled \
+      -D integritysetup=disabled \
+      -D battery-check=disabled \
+      -D varlink-monitord=false \
+      -D mime=disabled \
+      -D rust=disabled \
       -D libc=musl \
       -D urlify=false \
       -D ukify=disabled \
