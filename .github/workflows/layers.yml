@@ -108,6 +108,9 @@ jobs:
     name: Build ${{ matrix.id }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     needs: discover
+    # With nothing to build the matrix is empty, and GitHub fails a job whose
+    # matrix has no entries. Skip the job instead.
+    if: ${{ needs.discover.outputs.build_matrix != '[]' }}
     # A hung build would hold a big VM for the six hours GitHub allows.
     timeout-minutes: 60
     # A kernel build signs its modules. Outside a pull request it signs them
@@ -415,7 +418,8 @@ jobs:
 
   # One check that does not change when a layer, a kernel or an arch is added.
   # Green only when discover and every build succeeded, and outside a pull
-  # request when every manifest merge succeeded too.
+  # request when every manifest merge succeeded too. A skipped build is a run
+  # with nothing to build, and discover is checked on its own.
   layers-ci:
     name: layers-ci
     if: always()
@@ -434,7 +438,7 @@ jobs:
           echo "discover: $DISCOVER, build: $BUILD, merge: $MERGE"
           failed=()
           [[ "$DISCOVER" == success ]] || failed+=(discover)
-          [[ "$BUILD" == success ]] || failed+=(build)
+          [[ "$BUILD" == success || "$BUILD" == skipped ]] || failed+=(build)
           if [[ "$MERGE" != success && ! ( "$MERGE" == skipped && "$EVENT" == pull_request ) ]]; then
             failed+=(merge)
           fi
