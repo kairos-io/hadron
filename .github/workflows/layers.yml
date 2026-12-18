@@ -84,7 +84,9 @@ jobs:
           set -o pipefail
           case "$EVENT_NAME" in
             pull_request)
-              layers=$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[].filename' | sh .github/scripts/layers-changed.sh)
+              # A renamed file counts under its old name too: a pull request that
+              # moves a file out of layers/ still changes the layers.
+              layers=$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[] | .filename, (.previous_filename // empty)' | sh .github/scripts/layers-changed.sh)
               ;;
             merge_group) layers=false ;;
             *) layers=true ;;

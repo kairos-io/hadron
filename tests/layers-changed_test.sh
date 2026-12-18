@@ -28,6 +28,8 @@ expect false .github/workflows/PR_multiarch.yml
 expect false files/kernel/default.config
 # A directory that only starts with the same letters is not the layers.
 expect false layers-notes/readme.txt
+# A file moved out of layers/ is listed under both names, and the old one counts.
+expect true docs-layers-README.md layers/README.md
 # One layers file in a long list is enough.
 expect true docs/a.md Makefile layers/zfs/Dockerfile files/login.defs
 
