@@ -45,6 +45,7 @@ EOF
 
 cat > "$test_dir/bin/gh" <<'EOF'
 #!/usr/bin/env bash
+echo "$*" >> "${GH_CALLS:?}"
 case "$*" in
   *hadron-layers%2Fgit/versions*)
     echo '[{"name":"sha256:layergit","created_at":"2026-08-01T00:00:00Z","metadata":{"container":{"tags":["2.55.0","latest","main"]}}},{"name":"sha256:layergit54","created_at":"2026-07-01T00:00:00Z","metadata":{"container":{"tags":["2.54.0"]}}},{"name":"sha256:layergit53","created_at":"2026-06-01T00:00:00Z","metadata":{"container":{"tags":["2.53.0"]}}},{"name":"sha256:layergit52","created_at":"2026-05-01T00:00:00Z","metadata":{"container":{"tags":["2.52.0"]}}},{"name":"sha256:prbuild","created_at":"2026-08-04T00:00:00Z","metadata":{"container":{"tags":["pr-967","sha-0ae01f5"]}}}]' ;;
@@ -75,9 +76,16 @@ chmod +x "$test_dir/bin/docker" "$test_dir/bin/gh" "$test_dir/bin/curl"
 echo '{"git":{"2.54.0":"7.9.x"}}' > "$test_dir/backfill.json"
 
 output="$test_dir/releases.json"
-(cd "$layers_dir" && BACKFILL="$test_dir/backfill.json" PATH="$test_dir/bin:$PATH" REPO=kairos-io/hadron ./site/build-data.sh "$output")
+(cd "$layers_dir" && GH_CALLS="$test_dir/gh-calls.txt" BACKFILL="$test_dir/backfill.json" PATH="$test_dir/bin:$PATH" REPO=kairos-io/hadron ./site/build-data.sh "$output")
 
 check() { jq -e "$1" "$output" >/dev/null || { echo "FAILED: $1" >&2; exit 1; }; }
+
+# Every package list is asked for in pages of 100, not the default 30.
+if grep -v 'per_page=100' "$test_dir/gh-calls.txt" | grep -q .; then
+  echo "a package list was asked for without per_page=100:" >&2
+  grep -v 'per_page=100' "$test_dir/gh-calls.txt" >&2
+  exit 1
+fi
 
 # One layer per directory, not one per bake target.
 check '[.layers[].name] == ["drbd", "git", "zfs"]'
