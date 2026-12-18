@@ -1,0 +1,98 @@
+---
+name: drbd layer version updates
+
+sources:
+  drbd:
+    # Out-of-tree DRBD 9 kernel module (LINBIT). Track the latest 9.x GA only,
+    # excluding pre-releases (e.g. drbd-10.0.0a1) and the 10.x series.
+    kind: gittag
+    spec:
+      url: https://github.com/LINBIT/drbd.git
+      lsremote: true
+      versionfilter:
+        kind: regex/semver
+        regex: '^drbd-(9\.[0-9]+\.[0-9]+)$'
+        pattern: "*"
+    transformers:
+      - trimprefix: drbd-
+
+  drbd-utils:
+    # DRBD userspace tools (LINBIT). Track the latest 9.x GA only, excluding
+    # release candidates (e.g. v9.34.0-rc.1).
+    kind: gittag
+    spec:
+      url: https://github.com/LINBIT/drbd-utils.git
+      lsremote: true
+      versionfilter:
+        kind: regex/semver
+        regex: '^v(9\.[0-9]+\.[0-9]+)$'
+        pattern: "*"
+    transformers:
+      - trimprefix: v
+
+  # drbd/Dockerfile checks both tarballs against a sha256 it pins, so a bump
+  # has to move the checksum with the version or the build of the bump fails.
+  # LINBIT publishes no checksum file, so this is the checksum of the tarball
+  # as it is on the day of the bump; the pin then holds every later build to
+  # it. The tarball goes to a file first: hashing a pipe would give the
+  # checksum of nothing when the download fails.
+  drbd-sha256:
+    kind: shell
+    dependson:
+      - source#drbd
+    spec:
+      command: >-
+        sh -c 'f=$(mktemp) && curl -fsSL -o "$f"
+        "https://pkg.linbit.com/downloads/drbd/9/drbd-{{ source "drbd" }}.tar.gz"
+        && sha256sum "$f" | cut -d" " -f1; rc=$?; rm -f "$f"; exit $rc'
+
+  drbd-utils-sha256:
+    kind: shell
+    dependson:
+      - source#drbd-utils
+    spec:
+      command: >-
+        sh -c 'f=$(mktemp) && curl -fsSL -o "$f"
+        "https://pkg.linbit.com/downloads/drbd/utils/drbd-utils-{{ source "drbd-utils" }}.tar.gz"
+        && sha256sum "$f" | cut -d" " -f1; rc=$?; rm -f "$f"; exit $rc'
+
+targets:
+  drbd_version:
+    name: 'DRBD_VERSION in drbd/Dockerfile updated to {{ source "drbd" }}'
+    kind: dockerfile
+    spec:
+      file: drbd/Dockerfile
+      instruction:
+        keyword: ARG
+        matcher: DRBD_VERSION
+    sourceid: drbd
+
+  drbd_utils_version:
+    name: 'DRBD_UTILS_VERSION in drbd/Dockerfile updated to {{ source "drbd-utils" }}'
+    kind: dockerfile
+    spec:
+      file: drbd/Dockerfile
+      instruction:
+        keyword: ARG
+        matcher: DRBD_UTILS_VERSION
+    sourceid: drbd-utils
+
+  drbd_sha256:
+    name: 'DRBD_SHA256 in drbd/Dockerfile updated for drbd {{ source "drbd" }}'
+    kind: dockerfile
+    spec:
+      file: drbd/Dockerfile
+      instruction:
+        keyword: ARG
+        matcher: DRBD_SHA256
+    sourceid: drbd-sha256
+
+  drbd_utils_sha256:
+    name: 'DRBD_UTILS_SHA256 in drbd/Dockerfile updated for drbd-utils {{ source "drbd-utils" }}'
+    kind: dockerfile
+    spec:
+      file: drbd/Dockerfile
+      instruction:
+        keyword: ARG
+        matcher: DRBD_UTILS_SHA256
+    sourceid: drbd-utils-sha256

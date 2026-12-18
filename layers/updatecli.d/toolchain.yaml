@@ -1,0 +1,26 @@
+---
+name: Hadron version updates
+
+# HADRON_VERSION in docker-bake.hcl is the Hadron release every layer that
+# ships no kernel module is built and tested against. The kernels the
+# kernel-module layers build for are not bumped here: kernels.yaml lists them,
+# and .github/workflows/layers-release.yml adds a release's kernel to it when
+# that release changes the kernel.
+
+sources:
+  hadron:
+    kind: githubrelease
+    spec:
+      owner: kairos-io
+      repository: hadron
+
+targets:
+  hadron_bake:
+    # HADRON_VERSION is the Hadron base image tag of every layer's test stage.
+    # It is the same release tag as the toolchain, so both move together.
+    name: 'HADRON_VERSION in docker-bake.hcl updated to {{ source "hadron" }}'
+    kind: hcl
+    spec:
+      file: docker-bake.hcl
+      path: variable.HADRON_VERSION.default
+    sourceid: hadron

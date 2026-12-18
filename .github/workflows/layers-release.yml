@@ -1,0 +1,240 @@
+name: Add the release kernel to the layers
+
+# When a Hadron release changes the kernel, the kernel-module layers (drbd,
+# zfs: KERNEL_LAYERS in layers/docker-bake.hcl) need a build for it. This adds
+# the release and its kernel to the top of layers/kernels.yaml and opens a pull
+# request. Its layers.yml run builds the new kernel, and merging it publishes
+# that build; the kernels already published are skipped. A release that keeps
+# the kernel of the release before it changes nothing, so nothing is rebuilt.
+#
+# It runs once the release build ("Build main and release images" on a vX.Y.Z
+# tag) has succeeded, because that build publishes the toolchain image the new
+# kernel is built from. release.yml is not changed: this reads the tag the
+# release made. The daily schedule catches a release whose completion did not
+# start this workflow. It also checks every day that the layers of the newest
+# release are published, see the coverage job.
+#
+# Both jobs post to Slack (the SLACK_RELEASE_WEBHOOK secret, the channel
+# release.yml posts to) when they need somebody: the pull request to approve
+# and merge, layers that are still missing, and a job that failed.
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] checks out main, never the triggering run's code, and reads only its tag name
+    workflows:
+      - Build main and release images
+    types:
+      - completed
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) to read the kernel from. Empty means the newest release.
+        type: string
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    name: Add the release kernel
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Pushes the pull request branch to this repository, like autobumper.yml.
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      kernel: ${{ steps.release.outputs.kernel }}
+    steps:
+      # main, with the tags, to read the Dockerfile at the release tag.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the release kernel
+        id: release
+        env:
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${INPUT_TAG:-$RUN_TAG}"
+          if [[ -z "$tag" ]]; then
+            tag=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'${tag}' is not a release tag vX.Y.Z"
+            exit 1
+          fi
+          # The new kernel is built from this release's toolchain image, so the
+          # release build must have published it. The schedule can run while
+          # it is still building: try again on the next run.
+          if ! docker buildx imagetools inspect "ghcr.io/kairos-io/hadron-toolchain:${tag}" >/dev/null; then
+            echo "::notice::ghcr.io/kairos-io/hadron-toolchain:${tag} is not published yet, nothing to do"
+            exit 0
+          fi
+          kernel=$(git show "${tag}:Dockerfile" | sed -n 's/^ARG KERNEL_VERSION=\([0-9][0-9.]*\).*/\1/p' | head -1)
+          if [[ -z "$kernel" ]]; then
+            echo "::error::no ARG KERNEL_VERSION in the Dockerfile of ${tag}"
+            exit 1
+          fi
+          echo "Hadron ${tag} ships kernel ${kernel}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "kernel=${kernel}" >> "$GITHUB_OUTPUT"
+
+      - name: Add it to layers/kernels.yaml
+        id: kernels
+        if: steps.release.outputs.kernel != ''
+        working-directory: layers
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          KERNEL: ${{ steps.release.outputs.kernel }}
+        run: ruby scripts/kernels.rb add "$TAG" "$KERNEL"
+
+      # One branch per kernel. If it exists and has a pull request, open or
+      # closed, a human decides about it. A branch without one is left behind
+      # by a run that pushed it and failed to open the pull request, so this
+      # run opens it.
+      - name: Open a pull request
+        id: pr
+        if: steps.kernels.outputs.changed == 'true'
+        env:
+          # A pull request opened with the workflow's own token starts no
+          # pull_request runs, so layers.yml would never build it.
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          REPO_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          KERNEL: ${{ steps.release.outputs.kernel }}
+        run: |
+          branch="layers-kernel-${KERNEL}"
+          remote="https://x-access-token:${REPO_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$remote" "$branch" >/dev/null; then
+            existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json number --jq '.[0].number // empty')
+            if [ -n "$existing" ]; then
+              echo "branch ${branch} exists, its pull request #${existing} was already opened"
+              exit 0
+            fi
+            echo "branch ${branch} exists and has no pull request, opening one"
+          else
+            git config user.name "ci-robbot"
+            git config user.email "robot@c3os.io"
+            git checkout -b "$branch"
+            git add layers/kernels.yaml
+            git commit -s \
+              -m "chore(layers): build the kernel-module layers for kernel ${KERNEL}" \
+              -m "Hadron ${TAG} ships kernel ${KERNEL}. Add it to layers/kernels.yaml so drbd and zfs are built and published for it; the oldest kernel drops off the list."
+            git push "$remote" "$branch"
+          fi
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "chore(layers): build the kernel-module layers for kernel ${KERNEL}" \
+            --body "Hadron ${TAG} ships kernel ${KERNEL}, a kernel the kernel-module layers are not built for yet. This adds it to the top of layers/kernels.yaml. The layers.yml run on this pull request builds drbd and zfs for it, and merging publishes them as <version>-k${KERNEL} and the plain <version>. Opened by layers-release.yml.")
+          echo "$url"
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+
+      # The pull request needs somebody to approve and merge it, so say it
+      # where people and agents read, with its link. The same step says when
+      # this job failed and opened nothing. It posts the way release.yml does:
+      # the same webhook and the same two fields, a warning in the log when
+      # there is no webhook, and a post that fails never fails the job.
+      - name: Tell Slack
+        if: ${{ failure() || steps.pr.outputs.url != '' }}
+        env:
+          SLACK_RELEASE_WEBHOOK: ${{ secrets.SLACK_RELEASE_WEBHOOK }}
+          TAG: ${{ steps.release.outputs.tag }}
+          KERNEL: ${{ steps.release.outputs.kernel }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "${PR_URL}" ]; then
+            text="Hadron \`${TAG}\` ships kernel ${KERNEL}. This pull request builds the drbd and zfs layers for it: approve and merge it to publish them."
+            url="${PR_URL}"
+          else
+            text="The job that adds the kernel of a Hadron release to the layers failed. It opened no pull request."
+            url="${RUN_URL}"
+          fi
+          if [ -z "${SLACK_RELEASE_WEBHOOK:-}" ]; then
+            echo "::warning::${text} ${url}"
+            exit 0
+          fi
+          if ! curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data "$(jq -n --arg t "${text}" --arg u "${url}" '{text:$t,url:$u}')" \
+            "${SLACK_RELEASE_WEBHOOK}"; then
+            echo "::warning::Slack post failed: ${text} ${url}"
+          fi
+
+  # A release needs nobody, and the layers for its kernel need somebody to
+  # merge the pull request above. Until then an image of the new release has
+  # no drbd or zfs module to load. This job is red when the layers are still
+  # not published a day after the release, so the gap is seen by someone
+  # other than the first user who hits it. The daily schedule is what makes it
+  # red: the run that follows the release build is always inside that day.
+  coverage:
+    name: The release has its kernel-module layers
+    needs: kernel
+    # Also when the kernel job failed after it read the kernel (for example
+    # the pull request could not be opened): the check is the one that says
+    # the layers are still missing a day later.
+    if: ${{ !cancelled() && needs.kernel.outputs.kernel != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Check the published layers
+        id: check
+        working-directory: layers
+        env:
+          # Reads when the release was published.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.kernel.outputs.tag }}
+          KERNEL: ${{ needs.kernel.outputs.kernel }}
+        run: ruby scripts/release-coverage.rb "$TAG" "$KERNEL"
+
+      # A red check is the layers still missing a day after the release, or
+      # a check that broke. Somebody has to take over in both cases. The link
+      # for missing layers is the pull request list of the branch the kernel
+      # job opens for this kernel. It posts like the step of the kernel job.
+      - name: Tell Slack
+        if: failure()
+        env:
+          SLACK_RELEASE_WEBHOOK: ${{ secrets.SLACK_RELEASE_WEBHOOK }}
+          TAG: ${{ needs.kernel.outputs.tag }}
+          KERNEL: ${{ needs.kernel.outputs.kernel }}
+          MISSING: ${{ steps.check.outputs.slack_text }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "${MISSING}" ]; then
+            text="${MISSING}"
+            url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/pulls?q=is%3Apr+head%3Alayers-kernel-${KERNEL}"
+          else
+            text="The check of the kernel-module layers for Hadron \`${TAG}\` failed before it could tell if they are published."
+            url="${RUN_URL}"
+          fi
+          if [ -z "${SLACK_RELEASE_WEBHOOK:-}" ]; then
+            echo "::warning::${text} ${url}"
+            exit 0
+          fi
+          if ! curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data "$(jq -n --arg t "${text}" --arg u "${url}" '{text:$t,url:$u}')" \
+            "${SLACK_RELEASE_WEBHOOK}"; then
+            echo "::warning::Slack post failed: ${text} ${url}"
+          fi

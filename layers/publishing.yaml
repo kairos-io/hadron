@@ -1,0 +1,8 @@
+publishing:
+  sysext:
+    # Layers that get no sysext. Empty: every layer gets one.
+    skip: []
+    # The AuroraBoot image that makes the sysexts. It is part of the recipe of
+    # every layer that gets a sysext, so a new version of it makes the next run
+    # build those layers again instead of skipping them.
+    tool: quay.io/kairos/auroraboot:v4.9.3
