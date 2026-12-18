@@ -879,7 +879,11 @@ jobs:
       # AuroraBoot mounts the docker socket, so it resolves docker:<name> from
       # the local image store that the load step above populated.
       - name: Build ISO
-        run: | # when agent has fixed the bootentry selection, we can add --sdboot-in-source to use the bundled sdboot
+        # --sdboot-in-source builds the UKI with the systemd-boot and stub of the
+        # Hadron image, as `make trusted-iso` does. Without it AuroraBoot uses
+        # the copies bundled in its own image, and the tests never boot what
+        # Hadron builds.
+        run: |
           mkdir build
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
           -v $PWD/tests/assets/keys:/keys \
@@ -891,6 +895,7 @@ jobs:
           --sb-key /keys/db.key \
           --sb-cert /keys/db.pem \
           --output-type iso \
+          --sdboot-in-source \
           --overlay-iso /overlay \
           docker:hadron-init-trusted:${{ github.sha }}
       - name: Upload artifact
