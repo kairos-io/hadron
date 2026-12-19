@@ -181,6 +181,14 @@ RUN rm -rf /dest/usr/share/man && \
     # tmpfiles.d config that re-creates the runtime directory at boot instead.
     rm -rf /dest/var/run
 
+# ── Merge ───────────────────────────────────────────────────────────────────
+# The module and the userspace tools in one directory, so the final image has a
+# single layer. The sysext is made from the last layer of the image only, so a
+# module in a layer of its own never reaches it.
+FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS merge
+COPY --from=module-builder /dest/lib/modules/ /dest/usr/lib/modules/
+COPY --from=utils-builder  /dest/             /dest/
+
 # Final layer: the out-of-tree DRBD 9 module (in updates/) and the drbd-utils
 # userspace tools. Use as a layer on top of the Hadron release it was built
 # for, and check the result, see "Kernel-module layers" in the README:
@@ -191,8 +199,7 @@ RUN rm -rf /dest/usr/share/man && \
 # Without the depmod, or with a layer built for another kernel, modprobe loads
 # the in-tree DRBD 8 and reports no error.
 FROM scratch AS default
-COPY --from=module-builder /dest/lib/modules/ /usr/lib/modules/
-COPY --from=utils-builder  /dest/            /
+COPY --from=merge /dest/ /
 
 # ── Load test ───────────────────────────────────────────────────────────────
 # The module cannot be inserted into the kernel of the machine that builds it,

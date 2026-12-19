@@ -427,6 +427,22 @@ class LayersPolicyTest < Minitest::Test
     end
   end
 
+  # The sysext of a layer is made from the last layer of its image and from
+  # nothing else (AuroraBoot sysext, sdk/sysext in kairos-io/kairos). A final
+  # stage with two COPY lines makes two image layers, and everything the first
+  # one carries is missing from the sysext. drbd and zfs shipped without their
+  # kernel module that way.
+  def test_final_stage_is_one_image_layer
+    layer_dirs.each do |layer|
+      dockerfile = File.read(File.join(LAYERS, layer, "Dockerfile"))
+      stage = dockerfile[/^FROM scratch AS default\n(.*?)(?=^FROM |\z)/m, 1]
+      refute_nil stage, "#{layer}/Dockerfile has no 'FROM scratch AS default' stage"
+      copies = stage.lines.grep(/^\s*(COPY|ADD|RUN)\b/)
+      assert_equal 1, copies.length,
+                   "the default stage of #{layer}/Dockerfile makes #{copies.length} image layers, and the sysext only gets the last one: merge them in an earlier stage and COPY once"
+    end
+  end
+
   def test_status_labels_are_known
     BAKE.scan(/"io\.kairos\.hadron\.layer\.status"\s*=\s*"([^"]*)"/).flatten.each do |status|
       assert_includes %w[stable beta alpha], status
