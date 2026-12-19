@@ -19,7 +19,7 @@ FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS fetch
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-ARG SPIN_SHIM_VERSION=0.28.0
+ARG SPIN_SHIM_VERSION=0.29.0
 ARG TARGETARCH
 
 WORKDIR /build
