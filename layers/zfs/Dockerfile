@@ -190,6 +190,11 @@ RUN for d in bin sbin lib; do \
     find /dest -name '*.la' -delete && \
     test -z "$(find /dest -name 'libtirpc*' -o -name netconfig -o -name bindresvport.blacklist)"
 
+# The module goes in after the strip above, which is meant for the userspace
+# tools. The image is one layer on purpose: the sysext is made from the last
+# layer of the image only, so a module in a layer of its own never reaches it.
+COPY --from=module-builder /dest/lib/modules/ /dest/usr/lib/modules/
+
 # ── Final layer ─────────────────────────────────────────────────────────────
 # Use as a layer on top of Hadron:
 #   FROM ghcr.io/kairos-io/hadron:VERSION
@@ -201,7 +206,6 @@ RUN for d in bin sbin lib; do \
 # read-only, so create pools with mountpoint=none or a mountpoint under a
 # writable path.
 FROM scratch AS default
-COPY --from=module-builder /dest/lib/modules/ /usr/lib/modules/
 COPY --from=merge /dest/ /
 
 # ── Load test ───────────────────────────────────────────────────────────────
