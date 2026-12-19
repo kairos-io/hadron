@@ -3950,7 +3950,15 @@ WORKDIR /sources/libpwquality
 ## run lets the probe link and pick up the helper (present in
 ## linux-pam >= 1.5.0, so shipped by hadron's PAM 1.7.2).
 RUN LIBS="-lpam" ./configure ${COMMON_CONFIGURE_ARGS} --prefix=/usr --sysconfdir=/etc --libdir=/usr/lib --disable-python-bindings --disable-nls
-RUN make -s -j${JOBS} ${MAX_LOAD:+-l${MAX_LOAD}} && make -s -j${JOBS} ${MAX_LOAD:+-l${MAX_LOAD}} install DESTDIR=/libpwquality
+## libpwquality 1.5.0 stopped shipping the generated pam_pwquality.8 in its
+## release tarball (1.4.5 still has it). When the page is missing, make
+## rebuilds it from the .pod source with a rule that needs bash and
+## pod2man, and this stage has neither. Pass the man page list explicitly
+## and add pam_pwquality.8 only when the tarball ships it, so the build
+## works on both versions without pulling bash and perl in.
+RUN MANS="pwmake.1 pwscore.1 pwquality.conf.5 pwquality.3"; \
+    if [ -f doc/man/pam_pwquality.8 ]; then MANS="${MANS} pam_pwquality.8"; fi; \
+    make -s -j${JOBS} ${MAX_LOAD:+-l${MAX_LOAD}} dist_man_MANS="${MANS}" && make -s -j${JOBS} ${MAX_LOAD:+-l${MAX_LOAD}} dist_man_MANS="${MANS}" install DESTDIR=/libpwquality
 
 # Shadow with systemd support via PAM
 FROM shadow-base AS shadow-systemd
