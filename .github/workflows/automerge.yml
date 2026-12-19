@@ -1,8 +1,9 @@
 name: Enable auto-merge
 
-# The updatecli bump PRs (autobumper.yml) get auto-merge switched on when they
-# open. They are opened as ci-robbot from a `bumps-<group>` branch, and the
-# job only runs for that pair: ci-robbot also opens other PRs (bot/ and
+# The updatecli bump PRs (autobumper.yml and layers-autobumper.yml) get
+# auto-merge switched on when they open. They are opened as ci-robbot from a
+# `bumps-<group>` or `layers-bumps-<layer>` branch, and the job only runs for
+# that pair: ci-robbot also opens other PRs (bot/ and
 # ci-doctor/ branches), and those are left alone, like every human and agent
 # PR. It does not bypass anything: the main ruleset still wants one approving
 # review (code owner) and the hadron-ci, qa-gate and conventional-title
@@ -39,7 +40,8 @@ jobs:
     if: >-
       github.event.pull_request.draft == false
       && github.event.pull_request.user.login == 'ci-robbot'
-      && startsWith(github.event.pull_request.head.ref, 'bumps-')
+      && (startsWith(github.event.pull_request.head.ref, 'bumps-')
+          || startsWith(github.event.pull_request.head.ref, 'layers-bumps-'))
     runs-on: ubuntu-latest
     steps:
       - name: Enable auto-merge
