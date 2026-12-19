@@ -229,7 +229,7 @@ RUN sh /load-test/prepare.sh zfs
 
 # QEMU runs on the machine that builds, whatever the target architecture.
 FROM --platform=${BUILDPLATFORM} ${LOAD_TEST_IMAGE} AS load-test
-ARG ZFS_VERSION
+ARG ZFS_VERSION=2.4.5
 ARG TARGETARCH
 # hadolint ignore=DL3018
 RUN apk add --no-cache qemu-system-x86_64 qemu-system-aarch64
