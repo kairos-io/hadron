@@ -18,11 +18,11 @@ RUN curl -fL https://github.com/fwupd/fwupd/releases/download/${FWUPD_VERSION}/f
 # (2.86.x, 2.88.x, ...); odd minor versions are dev releases. Pin to the
 # latest stable series and derive the directory segment from the version
 # so future bumps do not have to touch the URL.
-ARG GLIB_VERSION=2.90.2
+ARG GLIB_VERSION=2.90.3
 RUN GLIB_SERIES="${GLIB_VERSION%.*}" && \
     curl -fL "https://download.gnome.org/sources/glib/${GLIB_SERIES}/glib-${GLIB_VERSION}.tar.xz" -o glib.tar.xz
 
-ARG PCRE2_VERSION=10.49
+ARG PCRE2_VERSION=10.50
 RUN curl -fL https://github.com/PCRE2Project/pcre2/releases/download/pcre2-${PCRE2_VERSION}/pcre2-${PCRE2_VERSION}.tar.gz -o pcre2.tar.gz
 
 ARG LIBXMLB_VERSION=0.3.30
