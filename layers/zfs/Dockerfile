@@ -45,7 +45,9 @@ ARG LOAD_TEST_IMAGE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510
 
 # The kernel source, the same tarball the Hadron kernel of this release was
 # built from, checksum and all: Hadron takes it from this image too.
-FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION} AS linux-download
+# The sources image of a kernel with no patch number (7.3) is tagged 7.3, while
+# KERNEL_VERSION says 7.3.0, the form `make kernelversion` prints.
+FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION%.0} AS linux-download
 
 FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS zfs-source
 ARG ZFS_VERSION=2.4.5

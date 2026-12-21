@@ -158,7 +158,8 @@ class LayersPolicyTest < Minitest::Test
   def test_kernel_layers_take_the_kernel_source_from_hadron_sources
     kernel_layers.each do |layer|
       dockerfile = File.read(File.join(LAYERS, layer, "Dockerfile"))
-      assert_includes dockerfile, "FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION} AS linux-download"
+      # A kernel with no patch number (7.3) is tagged 7.3 there, KERNEL_VERSION says 7.3.0.
+      assert_includes dockerfile, "FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION%.0} AS linux-download"
       refute_match(/kernel\.org/, dockerfile.gsub(/^\s*#.*$/, ""), "#{layer}/Dockerfile downloads from kernel.org")
     end
   end

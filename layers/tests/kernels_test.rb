@@ -41,7 +41,7 @@ class KernelsTest < Minitest::Test
   def test_committed_kernels_yaml_is_valid
     committed = load_kernels(File.join(LAYERS, "kernels.yaml"))
     refute_empty committed
-    assert_operator committed.length, :<=, MAX_KERNELS
+    assert_operator committed.count { |e| !e["pinned"] }, :<=, MAX_KERNELS
   end
 
   def test_new_kernel_is_prepended_and_the_oldest_dropped
@@ -67,6 +67,40 @@ class KernelsTest < Minitest::Test
     changed, = add_kernel(l, "v0.8.2", "7.3.7")
     assert changed
     assert_equal list(%w[v0.8.2 7.3.7], %w[v0.8.1 7.3.8], %w[v0.7.1 7.3.6]), l
+  end
+
+  # A pinned entry is the Hadron release a published Kairos image is built on:
+  # it does not count against MAX_KERNELS and the oldest drop skips it.
+  def test_a_pinned_kernel_is_never_dropped
+    l = [{ "hadron" => "v0.8.1", "kernel" => "7.3.8" }, { "hadron" => "v0.8.0", "kernel" => "7.3.7" },
+         { "hadron" => "v0.7.1", "kernel" => "7.3.6" }, { "hadron" => "v0.7.0", "kernel" => "7.3.5" },
+         { "hadron" => "v0.6.3", "kernel" => "7.3.0", "pinned" => true }]
+    changed, = add_kernel(l, "v0.8.2", "7.3.9")
+    assert changed
+    assert_equal %w[7.3.9 7.3.8 7.3.7 7.3.6 7.3.0], l.map { |e| e["kernel"] }
+    assert_equal true, l.last["pinned"]
+  end
+
+  def test_a_pinned_kernel_shipped_again_keeps_its_pin
+    l = [{ "hadron" => "v0.8.1", "kernel" => "7.3.8" }, { "hadron" => "v0.6.3", "kernel" => "7.3.0", "pinned" => true }]
+    changed, = add_kernel(l, "v0.8.2", "7.3.0")
+    assert changed
+    assert_equal [{ "hadron" => "v0.8.2", "kernel" => "7.3.0", "pinned" => true }, { "hadron" => "v0.8.1", "kernel" => "7.3.8" }], l
+  end
+
+  def test_pinned_is_read_written_and_checked
+    File.write(File.join(@dir, "kernels.yaml"), "- hadron: v0.8.1\n  kernel: 7.3.8\n- hadron: v0.6.3\n  kernel: 7.3.0\n  pinned: true\n")
+    out, status = script("add", "v0.9.0", "7.4.1")
+    assert status.success?, out
+    assert_includes File.read(File.join(@dir, "kernels.yaml")), "- hadron: v0.6.3\n  kernel: 7.3.0\n  pinned: true\n"
+    File.write(File.join(@dir, "kernels.yaml"), "- hadron: v0.8.1\n  kernel: 7.3.8\n  pinned: false\n")
+    _, status = script("add", "v0.9.0", "7.4.1")
+    refute status.success?
+  end
+
+  def test_committed_kernels_yaml_pins_the_hadron_kairos_ships
+    pinned = load_kernels(File.join(LAYERS, "kernels.yaml")).select { |e| e["pinned"] }
+    refute_empty pinned
   end
 
   def test_backport_release_is_left_alone
