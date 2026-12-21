@@ -15,7 +15,8 @@
 #       to rebuild. A kernel further down the list (a release that went back
 #       to an older kernel) moves to the top under the new release, so each
 #       kernel is listed once, with the newest release that shipped it. The
-#       list keeps the newest MAX_KERNELS entries. A release older than the
+#       list keeps the newest MAX_KERNELS entries, not counting the pinned
+#       ones (see below), which are never dropped. A release older than the
 #       newest one listed is refused: the list is newest first, and a backport
 #       release does not decide what the newest kernel is.
 #       Prints whether the file changed, and writes changed=true or
@@ -29,6 +30,11 @@
 #       needed=true or needed=false to GITHUB_OUTPUT when that is set. A
 #       kernel in kernels.yaml was built from a release, so the canary has
 #       nothing to tell about it.
+#
+# An entry may carry `pinned: true`. It stays in the list however old it gets
+# and does not count against MAX_KERNELS. It is for the Hadron release a
+# published Kairos image is built on: a node on that image never moves to the
+# newest Hadron, so it needs a layer built for its own kernel.
 #
 # kernels.yaml is YAML, so this is ruby: no shell in this repository reads
 # JSON or YAML.
@@ -49,6 +55,11 @@ HEADER = <<~YAML
   # Hadron release whose toolchain image builds that kernel. A release that kept
   # the kernel of the release before it adds nothing here.
   #
+  # An entry with `pinned: true` is the Hadron release a published Kairos image
+  # is built on (the base_image of .github/workflows/master.yaml in
+  # kairos-io/kairos). It is kept however old it gets and is not one of the 4.
+  # Move the pin by hand when Kairos moves to another Hadron release.
+  #
   # .github/workflows/layers-release.yml updates this file when a release
   # changes the kernel (scripts/kernels.rb add), so edit it by hand only to fix
   # it. scripts/kernels.rb rewrites the whole file, this comment included.
@@ -63,12 +74,14 @@ end
 def load_kernels(file = KERNELS_FILE)
   list = YAML.safe_load_file(file)
   abort "#{file} must be a list of {hadron, kernel} entries" unless list.is_a?(Array)
-  abort "#{file} lists #{list.length} kernels, at most #{MAX_KERNELS} are kept" if list.length > MAX_KERNELS
+  unpinned = list.count { |e| !(e.is_a?(Hash) && e["pinned"]) }
+  abort "#{file} lists #{unpinned} unpinned kernels, at most #{MAX_KERNELS} are kept" if unpinned > MAX_KERNELS
 
   list.each do |entry|
-    unless entry.is_a?(Hash) && entry.keys.sort == %w[hadron kernel]
-      abort "#{file}: every entry has exactly the keys hadron and kernel, got #{entry.inspect}"
+    unless entry.is_a?(Hash) && [%w[hadron kernel], %w[hadron kernel pinned]].include?(entry.keys.sort)
+      abort "#{file}: every entry has exactly the keys hadron and kernel (and pinned when it is pinned), got #{entry.inspect}"
     end
+    abort "#{file}: pinned must be true, got #{entry["pinned"].inspect}" if entry.key?("pinned") && entry["pinned"] != true
     abort "#{file}: #{entry["hadron"].inspect} is not a release tag vX.Y.Z" unless entry["hadron"].to_s.match?(HADRON_FORMAT)
     abort "#{file}: #{entry["kernel"].inspect} is not a kernel version X.Y.Z" unless entry["kernel"].to_s.match?(KERNEL_FORMAT)
   end
@@ -81,7 +94,9 @@ def load_kernels(file = KERNELS_FILE)
 end
 
 def write_kernels(list, file = KERNELS_FILE)
-  body = list.map { |e| "- hadron: #{e["hadron"]}\n  kernel: #{e["kernel"]}\n" }.join
+  body = list.map do |e|
+    "- hadron: #{e["hadron"]}\n  kernel: #{e["kernel"]}\n#{"  pinned: true\n" if e["pinned"]}"
+  end.join
   File.write(file, HEADER + body)
 end
 
@@ -104,8 +119,14 @@ def add_kernel(list, hadron, kernel)
     return [false, "Hadron #{hadron} is not newer than #{newest["hadron"]}, the newest release listed: left alone"]
   end
 
-  list.replace([{ "hadron" => hadron, "kernel" => kernel }] + list.reject { |e| e["kernel"] == kernel })
-  list.pop while list.length > MAX_KERNELS
+  # A pinned entry of the same kernel keeps its pin under the new release.
+  fresh = { "hadron" => hadron, "kernel" => kernel }
+  fresh["pinned"] = true if list.any? { |e| e["kernel"] == kernel && e["pinned"] }
+  list.replace([fresh] + list.reject { |e| e["kernel"] == kernel })
+  # Drop the oldest unpinned entries until MAX_KERNELS of them are left.
+  while list.count { |e| !e["pinned"] } > MAX_KERNELS
+    list.delete_at(list.rindex { |e| !e["pinned"] })
+  end
   [true, "Hadron #{hadron} ships kernel #{kernel}: added, kernel-module layers build for " \
          "#{list.map { |e| e["kernel"] }.join(", ")}"]
 end

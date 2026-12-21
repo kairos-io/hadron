@@ -37,7 +37,9 @@ ARG LOAD_TEST_IMAGE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510
 
 # The kernel source, the same tarball the Hadron kernel of this release was
 # built from, checksum and all: Hadron takes it from this image too.
-FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION} AS linux-download
+# The sources image of a kernel with no patch number (7.3) is tagged 7.3, while
+# KERNEL_VERSION says 7.3.0, the form `make kernelversion` prints.
+FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION%.0} AS linux-download
 
 # ── Kernel module ───────────────────────────────────────────────────────────
 # The toolchain image ships the kernel .config, Module.symvers and the release
@@ -137,7 +139,7 @@ RUN --mount=type=secret,id=module-signing-key \
       fi && \
       serial=$(openssl x509 -in "${key}" -noout -serial | cut -d= -f2) && \
       openssl x509 -in "${key}" -outform DER -out /build/linux/certs/signing_key.x509 && \
-      ARCH="$(cat /karch)" make install DESTDIR=/dest KDIR=/build/linux KVER="${kver}" CONFIG_MODULE_SIG_KEY="${key}" && \
+      ARCH="$(cat /karch)" make install DESTDIR=/dest KDIR=/build/linux KVER="${kver}" CONFIG_MODULE_SIG_ALL=y CONFIG_MODULE_SIG_KEY="${key}" && \
       for ko in "/dest/lib/modules/${kver}"/updates/*.ko*; do \
         signer=$(modinfo -F sig_key "${ko}" | tr -d ':') && \
         if [ "${signer}" != "${serial}" ]; then \
