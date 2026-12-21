@@ -531,7 +531,7 @@ packages:
 
   libpwquality:
     version_arg: LIBPWQUALITY_VERSION
-    sha256: 6fcf18b75d305d99d04d2e42982ed5b787a081af2842220ed63287a2d6a10988
+    sha256: d6919e7407be27828e3f1606c308562c2aa2497a33c156864056072b3d009d62
     urls:
       - https://github.com/libpwquality/libpwquality/releases/download/libpwquality-${version}/libpwquality-${version}.tar.bz2
     filename: libpwquality.tar.bz2
