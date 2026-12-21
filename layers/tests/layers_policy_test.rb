@@ -82,6 +82,22 @@ class LayersPolicyTest < Minitest::Test
     assert_empty Dir.glob(File.join(REPO, "updatecli.d", "**", "layers*"))
   end
 
+  # Both autobumpers put their pull request on the org QA board, and the
+  # auto-merge job takes the branches of both. The layers bumps once got
+  # neither, and sat outside the board and the queue.
+  def test_both_autobumpers_feed_the_qa_board_and_automerge
+    %w[autobumper.yml layers-autobumper.yml].each do |name|
+      text = File.read(File.join(WORKFLOWS, name))
+      assert_includes text, "gh project item-add 1 --owner kairos-io", "#{name} does not add its pull request to the org board"
+      assert_includes text, "--single-select-option-id 3f5385f2", "#{name} does not put its pull request in the QA column"
+    end
+    condition = workflow("automerge.yml").dig("jobs", "automerge", "if")
+    ["startsWith(github.event.pull_request.head.ref, 'bumps-')",
+     "startsWith(github.event.pull_request.head.ref, 'layers-bumps-')"].each do |want|
+      assert_includes condition, want, "automerge.yml does not match #{want}"
+    end
+  end
+
   # ---- Kernels come from kernels.yaml alone.
 
   def test_bake_file_pins_no_kernel
