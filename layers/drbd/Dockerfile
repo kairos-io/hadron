@@ -24,8 +24,8 @@
 # tagged with it (scripts/layer-matrix.rb).
 ARG DRBD_VERSION=9.3.5
 ARG DRBD_SHA256=9153b96feb3c9e47ad3de31c2eb0f8b5f6ae0486ff6fcad55a3738cb75831ea1
-ARG DRBD_UTILS_VERSION=9.36.1
-ARG DRBD_UTILS_SHA256=336c76e348d10482f4832f08c19fba7956c53b1dd502de308a7cd20ed094e44c
+ARG DRBD_UTILS_VERSION=9.36.2
+ARG DRBD_UTILS_SHA256=74142a5886f98b0d07c8c24addca834ecac898af5b65bd68dfef71d4dabe1352
 ARG HADRON_TOOLCHAIN_VERSION=v0.8.1
 ARG HADRON_VERSION=v0.8.1
 ARG KERNEL_VERSION=7.3.8
@@ -48,8 +48,8 @@ FROM ${SOURCES_REPO}/linux:${KERNEL_VERSION%.0} AS linux-download
 # module can be compiled against it (the same approach Hadron uses for its own
 # out-of-tree module examples).
 FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS module-builder
-ARG DRBD_VERSION
-ARG DRBD_SHA256
+ARG DRBD_VERSION=9.3.5
+ARG DRBD_SHA256=9153b96feb3c9e47ad3de31c2eb0f8b5f6ae0486ff6fcad55a3738cb75831ea1
 ARG KERNEL_VERSION
 ARG TARGETARCH
 WORKDIR /build
@@ -158,8 +158,8 @@ RUN --mount=type=secret,id=module-signing-key \
 # drbdadm / drbdsetup / drbdmeta for managing the DRBD 9 module. The LINBIT
 # release tarball ships a pre-generated ./configure.
 FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS utils-builder
-ARG DRBD_UTILS_VERSION
-ARG DRBD_UTILS_SHA256
+ARG DRBD_UTILS_VERSION=9.36.2
+ARG DRBD_UTILS_SHA256=74142a5886f98b0d07c8c24addca834ecac898af5b65bd68dfef71d4dabe1352
 WORKDIR /build
 RUN curl -fL "https://pkg.linbit.com/downloads/drbd/utils/drbd-utils-${DRBD_UTILS_VERSION}.tar.gz" -o drbd-utils.tar.gz && \
     echo "${DRBD_UTILS_SHA256}  drbd-utils.tar.gz" | sha256sum -c -
@@ -228,7 +228,7 @@ RUN sh /load-test/prepare.sh drbd drbd_transport_tcp
 
 # QEMU runs on the machine that builds, whatever the target architecture.
 FROM --platform=${BUILDPLATFORM} ${LOAD_TEST_IMAGE} AS load-test
-ARG DRBD_VERSION
+ARG DRBD_VERSION=9.3.5
 ARG TARGETARCH
 # hadolint ignore=DL3018
 RUN apk add --no-cache qemu-system-x86_64 qemu-system-aarch64
@@ -250,7 +250,7 @@ FROM ghcr.io/kairos-io/hadron:${HADRON_VERSION} AS test
 # The module must have been built for that kernel, so a KERNELS entry that
 # names the wrong Hadron release fails here instead of publishing a mislabelled
 # image.
-ARG DRBD_VERSION
+ARG DRBD_VERSION=9.3.5
 ARG KERNEL_VERSION
 COPY --from=default / /
 COPY --from=load-test /load-test/result /tmp/load-test-result
