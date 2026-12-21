@@ -139,7 +139,7 @@ RUN --mount=type=secret,id=module-signing-key \
       fi && \
       serial=$(openssl x509 -in "${key}" -noout -serial | cut -d= -f2) && \
       openssl x509 -in "${key}" -outform DER -out /build/linux/certs/signing_key.x509 && \
-      ARCH="$(cat /karch)" make install DESTDIR=/dest KDIR=/build/linux KVER="${kver}" CONFIG_MODULE_SIG_KEY="${key}" && \
+      ARCH="$(cat /karch)" make install DESTDIR=/dest KDIR=/build/linux KVER="${kver}" CONFIG_MODULE_SIG_ALL=y CONFIG_MODULE_SIG_KEY="${key}" && \
       for ko in "/dest/lib/modules/${kver}"/updates/*.ko*; do \
         signer=$(modinfo -F sig_key "${ko}" | tr -d ':') && \
         if [ "${signer}" != "${serial}" ]; then \

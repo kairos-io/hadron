@@ -120,7 +120,7 @@ RUN --mount=type=secret,id=module-signing-key \
       fi && \
       serial=$(openssl x509 -in "${key}" -noout -serial | cut -d= -f2) && \
       openssl x509 -in "${key}" -outform DER -out /build/linux/certs/signing_key.x509 && \
-      ARCH="$(cat /karch)" make -C module install DESTDIR=/dest INSTALL_MOD_DIR=updates KERNELRELEASE="${kver}" CONFIG_MODULE_SIG_KEY="${key}" && \
+      ARCH="$(cat /karch)" make -C module install DESTDIR=/dest INSTALL_MOD_DIR=updates KERNELRELEASE="${kver}" CONFIG_MODULE_SIG_ALL=y CONFIG_MODULE_SIG_KEY="${key}" && \
       find "/dest/lib/modules/${kver}/updates" -name '*.ko*' > /tmp/installed-modules && \
       test -s /tmp/installed-modules && \
       while read -r ko; do \

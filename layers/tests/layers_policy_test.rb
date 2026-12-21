@@ -150,6 +150,9 @@ class LayersPolicyTest < Minitest::Test
       dockerfile = File.read(File.join(LAYERS, layer, "Dockerfile"))
       assert_includes dockerfile, "--mount=type=secret,id=module-signing-key", "#{layer}/Dockerfile does not read the signing key"
       refute_match(/--disable\s+MODULE_SIG/, dockerfile, "#{layer}/Dockerfile must not switch module signing off")
+      # The arm64 config of an older Hadron kernel (7.3.0) has CONFIG_MODULE_SIG_ALL off, and then
+      # modules_install installs the module unsigned whatever key it is given.
+      assert_includes dockerfile, "CONFIG_MODULE_SIG_ALL=y CONFIG_MODULE_SIG_KEY=", "#{layer}/Dockerfile does not force module signing on"
     end
   end
 
