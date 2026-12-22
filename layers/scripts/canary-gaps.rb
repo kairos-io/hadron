@@ -34,6 +34,7 @@ def gaps_main(args)
   abort "usage: canary-gaps.rb <hadron release or main> <kernel version>" unless args.length == 2
 
   hadron, kernel = args
+  kernel = normalize_kernel(kernel)
   abort "#{kernel.inspect} is not a kernel version" unless kernel.match?(KERNEL_FORMAT)
 
   gaps = left_out(hadron, kernel)

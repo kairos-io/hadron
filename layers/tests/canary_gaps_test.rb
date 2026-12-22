@@ -76,6 +76,14 @@ class CanaryGapsTest < Minitest::Test
     assert_includes File.read(output), "of drbd, zfs"
   end
 
+  def test_a_two_part_kernel_is_written_with_three
+    output = File.join(@dir, "output")
+    out, status = gaps(args: %w[main 7.4], output: output)
+    assert status.success?, out
+    assert_match(/^::warning title=zfs has no build for kernel 7\.4\.0::/, out)
+    assert_match(/\Aslack_text=Kernel 7\.4\.0 of the Hadron main build/, File.read(output))
+  end
+
   def test_a_bad_kernel_is_refused
     out, status = gaps(args: %w[main seven])
     refute status.success?
