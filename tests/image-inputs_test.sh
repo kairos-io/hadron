@@ -150,6 +150,24 @@ if sed 's/#.*$//' "$workflow" |
 	fail=1
 fi
 
+# ---- 5. The gate is wired in, and fails open.
+# populate-sources is the root every build job waits on, so it carries the gate.
+# A run is only skipped on a clear "false": an empty answer (the changes job
+# failed) has to build, and hadron-ci has to read the same answer.
+code=$(sed 's/#.*$//' "$workflow")
+if ! printf '%s\n' "$code" | grep -qF "needs.changes.outputs.image != 'false'"; then
+	echo "FAIL: $workflow no longer skips populate-sources on the path gate, or skips on something other than a clear false." >&2
+	fail=1
+fi
+if printf '%s\n' "$code" | grep -qE "outputs\.image == 'true'"; then
+	echo "FAIL: $workflow builds only on an explicit true, so a failed changes job would skip the image build." >&2
+	fail=1
+fi
+if ! printf '%s\n' "$code" | grep -qF 'IMAGE: ${{ needs.changes.outputs.image }}'; then
+	echo "FAIL: hadron-ci in $workflow does not read the path gate, so a skipped build fails it." >&2
+	fail=1
+fi
+
 if [ "$fail" = 0 ]; then
 	echo "ok: $filter agrees with the Dockerfile and $workflow"
 fi

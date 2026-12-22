@@ -62,18 +62,25 @@ env:
   KAIROS_INIT_OVERRIDE_TAG: master-scratch
 
 jobs:
-  # Shadow run of the path gate. It reads the files the pull request changes and
-  # says, on the run summary, whether any of them can reach the image build or
-  # the boot tests (.github/scripts/image-inputs.sh). It gates nothing: no job
-  # below waits for it and hadron-ci does not list it, so a failure here cannot
-  # fail a pull request. It is there to compare its answer with what each run
-  # really needed before any job is skipped on it. About ten seconds on a hosted
-  # runner, no secrets, the same for a pull request from a fork.
+  # The path gate. It reads the files the pull request changes and says whether
+  # any of them can reach the image build or the boot tests
+  # (.github/scripts/image-inputs.sh). When none can (layers/, docs/,
+  # examples/, updatecli.d/ and the like), populate-sources is skipped, and so is
+  # every job that waits on it, down to the boot tests. The quick checks still
+  # run, and hadron-ci still reports.
+  #
+  # The gate only ever turns the build off on a clear "false". If the changed
+  # files cannot be listed, or this job fails, `image` is empty or true and the
+  # whole pipeline runs. A run that is not a pull request builds as well. About
+  # ten seconds on a hosted runner, no secrets, the same for a pull request from
+  # a fork.
   changes:
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
       contents: read
+    outputs:
+      image: ${{ steps.gate.outputs.image }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,6 +90,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Can the change reach the image?
+        id: gate
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -95,10 +103,11 @@ jobs:
             : > changed-files.txt
           fi
           if [ "$image" = false ]; then
-            echo "::notice title=path gate (shadow)::Every changed file is on the skip list, so the image build would be skipped. Nothing is skipped yet."
+            echo "::notice title=path gate::Every changed file is on the skip list, so the image build is skipped."
           fi
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
           {
-            echo "Image build needed: **${image}** (shadow, nothing is skipped on it)"
+            echo "Image build needed: **${image}**"
             echo
             sed 's/^/- /' changed-files.txt
           } >> "$GITHUB_STEP_SUMMARY"
@@ -117,7 +126,12 @@ jobs:
   # which can take a couple of minutes. Either way, toolchain must
   # wait, otherwise its FROM ghcr.io/.../pkg:VER can fail with
   # "not found" while populate-sources is still catching up.
+  #
+  # Every build job waits on this one, so skipping it is what skips the image
+  # build: see the path gate above.
   populate-sources:
+    needs: changes
+    if: ${{ needs.changes.outputs.image != 'false' }}
     uses: ./.github/workflows/populate-sources.yml
     permissions:
       contents: read
@@ -1110,6 +1124,7 @@ jobs:
     name: hadron-ci
     if: always()
     needs:
+      - changes
       - check-kernel-configs
       - toolchain-amd64
       - tests-bios-amd64
@@ -1119,9 +1134,18 @@ jobs:
       - name: Every required job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
+          IMAGE: ${{ needs.changes.outputs.image }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          failed=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          # The path gate said the change cannot reach the image: the build and
+          # test jobs were skipped on purpose, so a skip is not a failure there.
+          # The quick checks are never skipped and have to pass. With any other
+          # answer a skipped job is a failure, as before.
+          failed=$(echo "$NEEDS" | jq -r --arg image "$IMAGE" '
+            [to_entries[]
+             | select(.value.result != "success")
+             | select(($image == "false" and .value.result == "skipped" and .key != "check-kernel-configs") | not)
+             | .key] | join(", ")')
           if [ -n "$failed" ]; then
             echo "::error title=hadron-ci::Not every required job passed: ${failed}"
             exit 1
