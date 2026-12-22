@@ -17,7 +17,7 @@ ARG HADRON_VERSION
 # Hadron itself builds from. QEMU_AGENT_VERSION is the version Hadron pins as
 # QEMU_AGENT_VERSION in its Dockerfile. The others are the versions Hadron
 # builds its own glib with, so they exist in the cache.
-ARG QEMU_AGENT_VERSION=11.1.4
+ARG QEMU_AGENT_VERSION=11.2.0
 ARG GLIB_VERSION=2.90.1
 ARG PCRE2_VERSION=10.49
 ARG LIBFFI_VERSION=3.8.1
