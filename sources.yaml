@@ -575,7 +575,7 @@ packages:
 
   linux:
     version_arg: KERNEL_VERSION
-    sha256: 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
+    sha256: 59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6
     urls:
       - https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-${version}.tar.xz
     filename: linux.tar.xz
