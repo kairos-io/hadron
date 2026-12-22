@@ -9,7 +9,7 @@
 # Dockerfiles still take it as two build arguments, HADRON_TOOLCHAIN_VERSION
 # and HADRON_VERSION, which this file sets to the same value.
 variable "HADRON_VERSION" {
-  default = "v0.8.1"
+  default = "v0.9.0"
 }
 
 # KERNELS is the list of kernels the kernel-module layers (KERNEL_LAYERS
@@ -141,7 +141,7 @@ function "kernel_target" {
 function "kernel_labels" {
   params = [k]
   result = {
-    "org.opencontainers.image.base.name"   = "ghcr.io/kairos-io/hadron-toolchain:${k.hadron}"
+    "org.opencontainers.image.base.name"    = "ghcr.io/kairos-io/hadron-toolchain:${k.hadron}"
     "io.kairos.hadron.layer.kernel-compat"  = k.version
     "io.kairos.hadron.layer.kernel-version" = k.version
     "io.kairos.hadron.layer.module-signer"  = MODULE_SIGNING_CERT_FPR != "" ? MODULE_SIGNING_CERT_FPR : "none"
