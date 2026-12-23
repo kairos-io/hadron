@@ -367,7 +367,7 @@ packages:
 
   iproute2:
     version_arg: IPROUTE2_VERSION
-    sha256: 5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289
+    sha256: 4aeec92e1997e8a01ed67dd3677f243dd8c4342f972e82e7cd57dfdad92ec250
     urls:
       - https://www.kernel.org/pub/linux/utils/net/iproute2/iproute2-${version}.tar.xz
       - https://mirrors.edge.kernel.org/pub/linux/utils/net/iproute2/iproute2-${version}.tar.xz
@@ -865,7 +865,7 @@ packages:
 
   strace:
     version_arg: STRACE_VERSION
-    sha256: 529634c40910895a9a1f3c5c1e65da2ca9ed72fb158dfc4bcc89efdf05e39b72
+    sha256: 0f25f761009ddf1da342570ee30ebcda48306a30a88c3689aa99f7ee8f4ec2b4
     urls:
       - https://strace.io/files/${version}/strace-${version}.tar.xz
     filename: strace.tar.xz
