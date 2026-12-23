@@ -18,6 +18,11 @@ name: Enable auto-merge
 # write token under plain pull_request. pull_request_target is not used,
 # zizmor rejects it, and the job never checks out or runs anything from the
 # PR anyway.
+#
+# The auto-merge request is made with PAT_TOKEN too. A PR that the workflow's
+# own token puts into the merge queue gets no merge_group runs, so hadron-ci
+# and the other required checks never report on the queue entry and it stalls.
+# A user token starts them.
 
 on:
   pull_request:
@@ -46,6 +51,6 @@ jobs:
     steps:
       - name: Enable auto-merge
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge --auto "$PR_URL"
