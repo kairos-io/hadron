@@ -4,22 +4,22 @@
 # Hadron release whose toolchain image builds that kernel. A release that kept
 # the kernel of the release before it adds nothing here.
 #
-# .github/workflows/layers-release.yml updates this file when a release
-# changes the kernel (scripts/kernels.rb add), so edit it by hand only to fix
-# it. scripts/kernels.rb rewrites the whole file, this comment included.
-#
 # An entry with `pinned: true` is the Hadron release a published Kairos image
 # is built on (the base_image of .github/workflows/master.yaml in
 # kairos-io/kairos). It is kept however old it gets and is not one of the 4.
 # Move the pin by hand when Kairos moves to another Hadron release.
+#
+# .github/workflows/layers-release.yml updates this file when a release
+# changes the kernel (scripts/kernels.rb add), so edit it by hand only to fix
+# it. scripts/kernels.rb rewrites the whole file, this comment included.
+- hadron: v0.9.1
+  kernel: 7.4.0
 - hadron: v0.9.0
   kernel: 7.3.9
 - hadron: v0.8.1
   kernel: 7.3.8
 - hadron: v0.8.0
   kernel: 7.3.7
-- hadron: v0.7.1
-  kernel: 7.3.6
 - hadron: v0.6.3
   kernel: 7.3.0
   pinned: true
