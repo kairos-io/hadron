@@ -1094,7 +1094,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}-toolchain
           labels: |
             org.opencontainers.image.licenses=Apache-2.0
-      - uses: int128/docker-manifest-create-action@3017ee3111145ac278bd27bf53b934f73def55af # v2.31.0
+      - uses: int128/docker-manifest-create-action@4bd2c64f8c6eebf742e4b7291987741e1e9aff9a # v2.32.0
         id: build
         with:
           index-annotations: ${{ steps.metadata.outputs.labels }}
@@ -1316,7 +1316,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}-container
           labels: |
             org.opencontainers.image.licenses=Apache-2.0
-      - uses: int128/docker-manifest-create-action@3017ee3111145ac278bd27bf53b934f73def55af # v2.31.0
+      - uses: int128/docker-manifest-create-action@4bd2c64f8c6eebf742e4b7291987741e1e9aff9a # v2.32.0
         id: build
         with:
           index-annotations: ${{ steps.metadata.outputs.labels }}
@@ -1648,7 +1648,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}
           labels: |
             org.opencontainers.image.licenses=Apache-2.0
-      - uses: int128/docker-manifest-create-action@3017ee3111145ac278bd27bf53b934f73def55af # v2.31.0
+      - uses: int128/docker-manifest-create-action@4bd2c64f8c6eebf742e4b7291987741e1e9aff9a # v2.32.0
         id: build
         with:
           index-annotations: ${{ steps.metadata.outputs.labels }}
@@ -1935,7 +1935,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}${{ matrix.kernel == 'cloud' && '-cloud' || '' }}${{ matrix.fips == 'fips' && '-fips' || '' }}-trusted
           labels: |
             org.opencontainers.image.licenses=Apache-2.0
-      - uses: int128/docker-manifest-create-action@3017ee3111145ac278bd27bf53b934f73def55af # v2.31.0
+      - uses: int128/docker-manifest-create-action@4bd2c64f8c6eebf742e4b7291987741e1e9aff9a # v2.32.0
         id: build
         with:
           index-annotations: ${{ steps.metadata.outputs.labels }}
