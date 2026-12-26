@@ -9,7 +9,7 @@
 # Dockerfiles still take it as two build arguments, HADRON_TOOLCHAIN_VERSION
 # and HADRON_VERSION, which this file sets to the same value.
 variable "HADRON_VERSION" {
-  default = "v0.9.0"
+  default = "v0.9.1"
 }
 
 # KERNELS is the list of kernels the kernel-module layers (KERNEL_LAYERS
