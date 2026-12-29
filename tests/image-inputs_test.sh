@@ -36,7 +36,7 @@ expect() { # expect <true|false> <path>
 # ---- 1. The table.
 for p in Dockerfile sources.yaml .dockerignore files/pam/sshd files/post-install/pam.sh \
 	files/kernel/default.config patches/0001-make-getopt-gcc15.patch \
-	hack/gen-manifests.sh hack/gen-components.sh hack/render.sh hack/list-missing-sources.sh \
+	hack/gen-manifests.sh hack/gen-components.sh hack/render.sh hack/list-missing-sources.sh hack/normalize-kernel-config.sh \
 	.github/workflows/PR_multiarch.yml .github/workflows/populate-sources.yml \
 	.github/actions/render-dockerfile/action.yml .github/scripts/image-size-report.sh \
 	.github/scripts/image-inputs.sh \
