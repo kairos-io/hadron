@@ -136,6 +136,7 @@ jobs:
           gh release create "${next}" --repo "${GITHUB_REPOSITORY}" --target "${sha}" \
             --title "${next}" --generate-notes
           gh workflow run build-multiarch-images.yml --repo "${GITHUB_REPOSITORY}" --ref "${next}"
+          gh workflow run build-riscv64-images.yml --repo "${GITHUB_REPOSITORY}" --ref "${next}"
           echo "Tagged ${sha} as ${next} (from ${last}) and started the release build" >> "$GITHUB_STEP_SUMMARY"
           notify "Hadron \`${next}\` is building (tagged ${sha:0:7}, from ${last})." \
             "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${next}"
