@@ -726,7 +726,7 @@ packages:
 
   openssh:
     version_arg: OPENSSH_VERSION
-    sha256: 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b
+    sha256: 16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460
     urls:
       - https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-${version}.tar.gz
     filename: openssh.tar.gz
@@ -844,7 +844,7 @@ packages:
 
   shadow:
     version_arg: SHADOW_VERSION
-    sha256: 31bd734264278d49e6098282274a20f6bc2fe7224ccecd722a4d21cc45dc980b
+    sha256: 152995040083fff50aab77be76e674efe1dab32958e03deb37f8cbd06efb0e5a
     urls:
       - https://github.com/shadow-maint/shadow/releases/download/${version}/shadow-${version}.tar.xz
     filename: shadow.tar.xz
