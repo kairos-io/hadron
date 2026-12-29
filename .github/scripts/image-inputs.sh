@@ -40,6 +40,7 @@ while IFS= read -r f; do
 	hack/gen-components.sh | hack/gen-manifests.sh) needs=true ;;  # COPY in components-manifest
 	hack/render.sh | hack/list-missing-sources.sh) needs=true ;;   # render-dockerfile action
 	hack/ci-timing-report.sh) needs=true ;;                        # timing-report job
+	hack/normalize-kernel-config.sh) needs=true ;;                 # COPY in kernel-configs-normalized
 	.github/workflows/PR_multiarch.yml) needs=true ;;
 	.github/workflows/populate-sources.yml) needs=true ;;
 	.github/actions/*) needs=true ;;

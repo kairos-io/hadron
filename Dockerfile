@@ -2298,7 +2298,23 @@ FROM scratch AS kernel-configs-riscv64
 COPY files/kernel/cloud-riscv64.config /cloud.config
 COPY files/kernel/default-riscv64.config /default.config
 
-FROM kernel-configs-${TARGETARCH} AS kernel-configs
+FROM kernel-configs-${TARGETARCH} AS kernel-configs-raw
+
+# What the kernel stages read is the config without the lines a toolchain bump
+# rewrites on its own: the gcc version text, the comments and the blank lines,
+# see hack/normalize-kernel-config.sh. They do not change the kernel, but the
+# copy below is keyed on content, so a Debian gcc package bump rebuilt every
+# kernel. The files in files/kernel/ keep them, and keep the kernel version
+# header, so a kernel bump still changes the key. Each kernel stage still copies
+# only its own file out of this one, so editing one config re-keys one kernel.
+FROM alpine-base AS kernel-configs-normalized
+COPY hack/normalize-kernel-config.sh /usr/local/bin/normalize-kernel-config.sh
+COPY --from=kernel-configs-raw / /raw/
+RUN mkdir /out
+RUN for f in /raw/*.config; do normalize-kernel-config.sh "$f" > "/out/${f##*/}"; done
+
+FROM scratch AS kernel-configs
+COPY --from=kernel-configs-normalized /out/ /
 
 # The module signing key. The kernel trusts the certificate of this key and
 # CONFIG_MODULE_SIG_ALL signs every module with it, see

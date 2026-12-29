@@ -196,6 +196,10 @@ test-image-tags: ## Verify build-hadron and build-kairos agree on a local-only b
 test-kernel-config-toolchain: ## Verify update-kernel-configs resolves with a toolchain as new as the build, cross for arm64 and riscv64
 	@./tests/kernel-config-cross-compile.sh
 
+.PHONY: test-kernel-config-normalize
+test-kernel-config-normalize: ## Verify the kernel config normalizer drops toolchain noise and keeps every setting
+	@sh ./tests/kernel-config-normalize_test.sh
+
 .PHONY: test-source-probe
 test-source-probe: ## Verify the source-cache probe retries a stalled connection
 	@./tests/list-missing-sources-retry.sh
@@ -451,6 +455,7 @@ update-kernel-configs:
 	@echo "Running olddefconfig for kernel $(KERNEL_VERSION)..."
 	@docker run --rm \
 		-v $(PWD)/files/kernel:/configs \
+		-v $(PWD)/hack:/hack:ro \
 		$(KERNEL_CONFIG_IMAGE) sh -c ' \
 			apt-get update -qq && \
 			DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
@@ -463,19 +468,19 @@ update-kernel-configs:
 				echo "==> $$cfg.config (x86_64)" && \
 				cp /configs/$$cfg.config .config && \
 				make ARCH=x86_64 HOSTCC=gcc-$(KERNEL_CONFIG_GCC) CC=gcc-$(KERNEL_CONFIG_GCC) olddefconfig && \
-				cp .config /configs/$$cfg.config; \
+				sh /hack/normalize-kernel-config.sh --update /configs/$$cfg.config .config; \
 			done && \
 			for cfg in cloud default; do \
 				echo "==> $$cfg-arm64.config (arm64)" && \
 				cp /configs/$$cfg-arm64.config .config && \
 				make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- HOSTCC=gcc-$(KERNEL_CONFIG_GCC) CC=aarch64-linux-gnu-gcc-$(KERNEL_CONFIG_GCC) olddefconfig && \
-				cp .config /configs/$$cfg-arm64.config; \
+				sh /hack/normalize-kernel-config.sh --update /configs/$$cfg-arm64.config .config; \
 			done && \
 			for cfg in cloud default; do \
 				echo "==> $$cfg-riscv64.config (riscv)" && \
 				cp /configs/$$cfg-riscv64.config .config && \
 				make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- HOSTCC=gcc-$(KERNEL_CONFIG_GCC) CC=riscv64-linux-gnu-gcc-$(KERNEL_CONFIG_GCC) olddefconfig && \
-				cp .config /configs/$$cfg-riscv64.config; \
+				sh /hack/normalize-kernel-config.sh --update /configs/$$cfg-riscv64.config .config; \
 			done'
 	@echo "Done. Review the diff and commit the updated configs."
 
