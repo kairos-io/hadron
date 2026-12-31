@@ -1,6 +1,7 @@
 ## This is Dockerfile, that at the end of the process it builds a 
 ## small LFS system, starting from Alpine Linux.
 ## It uses mussel to build the system.
+ARG HADRON_CROSS=native
 ARG BOOTLOADER=grub
 ARG KERNEL_TYPE=default
 ARG VERSION=0.0.1
@@ -247,6 +248,81 @@ ENV LC_ALL=POSIX
 ENV TARGET=${BUILD_ARCH}-${VENDOR}-linux-musl
 ENV BUILD=${BUILD_ARCH}-pc-linux-musl
 
+
+# HADRON_CROSS=cross (riscv64 only) builds the stage0 toolchain natively on the build host
+FROM --platform=$BUILDPLATFORM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS alpine-build
+RUN apk update && \
+    apk add --no-cache git bash wget bash perl build-base make patch busybox-static \
+    curl m4 xz texinfo bison gawk gzip zstd-dev coreutils bzip2 tar rsync \
+    git coreutils findutils pax-utils binutils
+
+FROM alpine-build AS stage0build-cross
+
+########################################################
+#
+# Stage 0 - building the cross-compiler
+#
+########################################################
+
+ARG VENDOR="hadron"
+ENV VENDOR=${VENDOR}
+ARG ARCH="x86-64"
+ENV ARCH=${ARCH}
+ARG BUILD_ARCH="x86_64"
+ENV BUILD_ARCH=${BUILD_ARCH}
+ARG JOBS
+ARG MAX_LOAD
+ENV JOBS=${JOBS}
+ARG MUSSEL_VERSION="687d2f5e4d679487209cd9b4bd75091a20cae357"
+ENV MUSSEL_VERSION=${MUSSEL_VERSION}
+
+# Validate that the arches are correct
+RUN if [ "${ARCH}" = "x86-64" ] && [ "${BUILD_ARCH}" != "x86_64" ]; then echo "For ARCH x86-64, BUILD_ARCH must be x86_64"; exit 1; fi
+RUN if [ "${ARCH}" = "aarch64" ] && [ "${BUILD_ARCH}" != "aarch64" ]; then echo "For ARCH aarch64, BUILD_ARCH must be aarch64"; exit 1; fi
+RUN if [ "${ARCH}" = "riscv64" ] && [ "${BUILD_ARCH}" != "riscv64" ]; then echo "For ARCH riscv64, BUILD_ARCH must be riscv64"; exit 1; fi
+
+RUN git clone https://github.com/firasuke/mussel.git && cd mussel && git checkout ${MUSSEL_VERSION} -b build
+
+# mussel's mpackage() only fetches a package if its tarball isn't
+# already present at sources/<name>/<name>-<version>.<ext> -- confirmed
+# from mussel's own source, not assumed. Pre-staging musl here at that
+# exact path means mussel skips the network fetch for it entirely,
+# instead of hitting musl.libc.org directly with no fallback (the actual
+# cause of stage0 failing -- musl.libc.org itself was unreachable, this
+# has nothing to do with riscv64). mussel's own musl_sum checksum still
+# runs against this file, unchanged from what every prior successful
+# build already verified.
+RUN mkdir -p mussel/sources/musl
+COPY --from=musl-toolchain-download /sources/downloads/musl-toolchain.tar.gz mussel/sources/musl/musl-1.2.5.tar.gz
+
+# mussel's script fetches binutils/gcc/gmp/mpc/mpfr from
+# ftpmirror.gnu.org, which is GNU's mirror-selecting rotator. That
+# rotator has been intermittently redirecting to mirror nodes that
+# serve a 166-byte HTML error page instead of the tarball, tripping
+# mussel's sha256 check and failing the whole toolchain build. The
+# pinned checksums in mussel are the canonical GNU release hashes,
+# so any healthy mirror carrying the same file passes. Redirect to
+# a specific stable mirror (mirror.netcologne.de/gnu) that has been
+# consistently serving the correct bytes. URL layouts happen to
+# match: ftpmirror.gnu.org/binutils/... maps to
+# mirror.netcologne.de/gnu/binutils/... at the same paths.
+RUN sed -i 's|https://ftpmirror\.gnu\.org|https://mirror.netcologne.de/gnu|g' mussel/mussel
+RUN cd mussel && ./mussel ${ARCH} -k -l -o -p -s -T ${VENDOR}
+
+ENV PATH=/mussel/toolchain/bin/:$PATH
+ENV LC_ALL=POSIX
+ENV TARGET=${BUILD_ARCH}-${VENDOR}-linux-musl
+ENV BUILD=x86_64-pc-linux-musl
+ENV HADRON_BUILD=x86_64-pc-linux-musl
+
+
+FROM stage0 AS stage0build-native
+FROM stage0 AS stage0files-native
+# file-only stages need no toolchain, so they must not pull in the emulated mussel build
+FROM alpine-base AS stage0files-cross
+ENV LC_ALL=POSIX
+FROM stage0build-${HADRON_CROSS} AS stage0build
+FROM stage0files-${HADRON_CROSS} AS stage0files
 
 ### This stages below are used to download the sources for the packages
 FROM ${SOURCES_REPO}/curl:${CURL_VERSION} AS curl-download
@@ -536,7 +612,7 @@ COPY --from=wireless-regdb-download /sources/downloads/wireless-regdb.tar.xz /so
 
 # Creates the system skeleton
 # dirs, minimum files, symlinks, etc.
-FROM stage0 AS skeleton
+FROM stage0files AS skeleton
 # No ARG VERSION here. Nothing in this stage uses it, but a declared ARG enters
 # the environment of every RUN below it, so a different VERSION (the image jobs
 # pass VERSION=main, the stage jobs pass none) gave skeleton, and every stage
@@ -668,7 +744,7 @@ EOF
 ###
 ### Busybox
 ###
-FROM stage0 AS busybox-stage0
+FROM stage0build AS busybox-stage0
 ARG JOBS
 ARG MAX_LOAD
 COPY --from=sources-downloader /sources/downloads/busybox.tar.bz2 /sources/
@@ -691,7 +767,7 @@ RUN cd /sources && tar -xf busybox.tar.bz2 && \
 ###
 ### MUSL
 ###
-FROM stage0 AS musl-stage0
+FROM stage0build AS musl-stage0
 ARG JOBS
 ARG MAX_LOAD
 COPY --from=sources-downloader /sources/downloads/musl.tar.gz /sources/
@@ -708,7 +784,7 @@ RUN cd /sources && tar -xf musl.tar.gz && mv musl-* musl &&\
 ###
 ### GCC
 ###
-FROM stage0 AS gcc-stage0
+FROM stage0build AS gcc-stage0
 ARG JOBS
 ARG MAX_LOAD
 COPY --from=sources-downloader /sources/downloads/gcc.tar.xz .
@@ -725,7 +801,7 @@ RUN mkdir -p /sysroot/usr/include
 WORKDIR /gcc/build
 RUN ../configure --quiet \
         --prefix=/usr \
-        --build=${BUILD_ARCH} \
+        --build=${HADRON_BUILD:-${BUILD_ARCH}} \
         --host=${TARGET} \
         --target=${TARGET} \
         --with-sysroot=/ \
@@ -742,7 +818,7 @@ RUN make -s ARCH="${ARCH}" CROSS_COMPILE="${TARGET}-" -j${JOBS} ${MAX_LOAD:+-l${
 ###
 ### Make
 ###
-FROM stage0 AS make-stage0
+FROM stage0build AS make-stage0
 ARG JOBS
 ARG MAX_LOAD
 COPY --from=sources-downloader /sources/downloads/make.tar.gz /sources/
@@ -758,7 +834,7 @@ RUN make -s -j${JOBS} ${MAX_LOAD:+-l${MAX_LOAD}} DESTDIR=/sysroot install
 ###
 ### Binutils
 ###
-FROM stage0 AS binutils-stage0
+FROM stage0build AS binutils-stage0
 ARG JOBS
 ARG MAX_LOAD
 COPY --from=sources-downloader /sources/downloads/binutils.tar.xz .
@@ -768,7 +844,7 @@ RUN <<EOT bash
     cd binutils &&
     ./configure --quiet \
        --prefix=/usr \
-       --build=${BUILD_ARCH} \
+       --build=${HADRON_BUILD:-${BUILD_ARCH}} \
        --host=${TARGET} \
        --target=${TARGET} \
        --with-sysroot=/ \
@@ -804,7 +880,7 @@ RUN if [ ${ARCH} = "aarch64" ]; then \
 ########################################################
 
 # Here we assemble our building image that we will use to build all the other packages, and assemble again from scratch+skeleton
-FROM stage0 AS stage1-merge
+FROM stage0files AS stage1-merge
 
 COPY --from=skeleton /sysroot /skeleton
 
@@ -835,7 +911,7 @@ RUN tar xf aports.tar.gz && mv aports-* aports
 RUN cp aports/main/musl/ldconfig /skeleton/usr/bin/ldconfig && chmod +x /skeleton/usr/bin/ldconfig
 ## END of HACK
 
-FROM scratch AS stage1
+FROM scratch AS stage1-native
 
 ARG VENDOR="hadron"
 ENV VENDOR=${VENDOR}
@@ -876,6 +952,36 @@ ENV SOURCE_DATE_EPOCH=1735689600
 COPY --from=stage1-merge /skeleton /
 RUN --mount=type=bind,from=kernel-headers-stage0,source=/linux-headers,target=/khdr \
     cp -a /khdr/. /usr/
+
+
+########################################################
+# x86 hosted cross compiler for the emulated riscv64 stages (HADRON_CROSS=cross).
+# Only tried with an x86_64 build host; riscv64 and the GCC version are still hardcoded.
+########################################################
+FROM --platform=$BUILDPLATFORM alpine:3.25.1 AS cross-gcc
+RUN apk add --no-cache build-base bash texinfo linux-headers
+ENV T=riscv64-hadron-linux-musl
+COPY --from=stage1-native /usr/include /rvroot/usr/include
+COPY --from=stage1-native /usr/lib /rvroot/usr/lib
+WORKDIR /s
+COPY --from=sources-downloader /sources/downloads/binutils.tar.xz /sources/downloads/gcc.tar.xz /sources/downloads/gmp.tar.bz2 /sources/downloads/mpc.tar.xz /sources/downloads/mpfr.tar.bz2 /s/
+RUN for f in *.tar.*; do tar -xf $f; done && mv binutils-* binutils && mv gcc-* gcc && mv gmp-* gcc/gmp && mv mpc-* gcc/mpc && mv mpfr-* gcc/mpfr
+COPY patches/0001-gcc-atomic-template-body-gcc15.patch /s/gcc/
+RUN cd gcc && patch -p1 < 0001-gcc-atomic-template-body-gcc15.patch
+RUN mkdir bb && cd bb && ../binutils/configure --quiet --prefix=/cross --target=$T --with-sysroot=/ --disable-nls --disable-multilib --enable-plugins --disable-werror && make -s -j$(nproc) MAKEINFO=true && make -s install MAKEINFO=true
+RUN mkdir bg && cd bg && PATH=/cross/bin:$PATH ../gcc/configure --quiet --prefix=/cross --target=$T --with-sysroot=/ --with-build-sysroot=/rvroot --with-gxx-include-dir=//usr/include/c++/15.3.0 --disable-nls --enable-languages=c,c++ --enable-c99 --enable-long-long --disable-libmudflap --disable-multilib --disable-libsanitizer --disable-bootstrap LDFLAGS="-static-libstdc++ -static-libgcc" && PATH=/cross/bin:$PATH make -s -j$(nproc) all-gcc MAKEINFO=true && PATH=/cross/bin:$PATH make -s install-gcc MAKEINFO=true
+RUN mkdir -p /cross/shim /cross/lib/bfd-plugins && ln -s $(find /cross/libexec -name liblto_plugin.so) /cross/lib/bfd-plugins/ && for t in gcc g++ c++ cpp gcc-ar gcc-nm gcc-ranlib ar as ld nm ranlib strip objcopy objdump readelf; do if [ -e /cross/bin/$T-$t ]; then ln -s /cross/bin/$T-$t /cross/shim/$t; ln -s /cross/bin/$T-$t /cross/shim/$T-$t; fi; done && ln -s /cross/bin/$T-gcc /cross/shim/cc && ln -s /cross/bin/$T-gcc /cross/shim/$T-cc
+RUN mkdir -p /loader && cp -L /lib/ld-musl-x86_64.so.1 /loader/
+
+# What a cross gcc does not build (libgcc, crt files, fixed headers) comes from the native gcc.
+FROM stage1-native AS stage1-cross
+COPY --from=cross-gcc /cross /cross
+COPY --from=cross-gcc /loader/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
+RUN n=/usr/lib/gcc/riscv64-hadron-linux-musl/15.3.0; c=/cross/lib/gcc/riscv64-hadron-linux-musl/15.3.0; mkdir -p $c && for f in $n/*; do [ -e $c/${f##*/} ] || ln -s $f $c/; done; rm -rf $c/include $c/include-fixed; ln -s $n/include $c/include; [ ! -d $n/include-fixed ] || ln -s $n/include-fixed $c/include-fixed
+ENV PATH=/cross/shim:$PATH
+RUN cd /tmp && gcc -dumpmachine && gcc --version | head -1 && printf '#include <stdio.h>\nint main(){puts("ok");}\n' > /tmp/a.c && gcc -Os -flto=auto /tmp/a.c -o /tmp/a && /tmp/a && printf '#include <iostream>\nint main(){std::cout<<"ok\\n";}\n' > /tmp/b.cc && g++ -Os -flto=auto /tmp/b.cc -o /tmp/b && /tmp/b && rm /tmp/a* /tmp/b*
+
+FROM stage1-${HADRON_CROSS} AS stage1
 
 
 # This environment now should be vanilla, ready to build the rest of the system
@@ -4405,7 +4511,7 @@ CMD ["/bin/bash", "-l"]
 #
 ########################################################
 # stage-merge will merge all the built packages into a single directory
-FROM stage0 AS stage2-merge
+FROM stage0files AS stage2-merge
 
 RUN apk add rsync pax-utils
 
@@ -4734,7 +4840,7 @@ COPY files/ssh/sshd_config.d/02-hadron-fips.conf /skeleton/etc/ssh/sshd_config.d
 FROM full-image-merge-${FIPS} AS full-image-merge
 
 ## This target will assemble dracut and all its dependencies into the skeleton
-FROM stage0 AS dracut-final
+FROM stage0files AS dracut-final
 RUN apk add rsync pax-utils
 
 ## kmod for modprobe, insmod, lsmod, modinfo, rmmod. Draut depends on this
