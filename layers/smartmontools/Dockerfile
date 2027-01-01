@@ -14,21 +14,31 @@ ARG HADRON_VERSION
 FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS downloader
 WORKDIR /sources
 
-# Upstream tags releases as RELEASE_7_5 and names the tarball 7.5.
-ARG SMARTMONTOOLS_VERSION=7.5
-RUN curl -fL "https://github.com/smartmontools/smartmontools/releases/download/RELEASE_$(echo "${SMARTMONTOOLS_VERSION}" | tr . _)/smartmontools-${SMARTMONTOOLS_VERSION}.tar.gz" -o smartmontools.tar.gz
+# Since 8.0 upstream tags releases as v8.0 and names the tarball 8.0.
+ARG SMARTMONTOOLS_VERSION=8.0
+RUN curl -fL "https://github.com/smartmontools/smartmontools/releases/download/v${SMARTMONTOOLS_VERSION}/smartmontools-${SMARTMONTOOLS_VERSION}.tar.gz" -o smartmontools.tar.gz
 RUN tar -xf smartmontools.tar.gz && mv smartmontools-* smartmontools
 
 FROM downloader AS builder
 WORKDIR /sources/smartmontools
 # -static-libstdc++ and -static-libgcc keep the C++ runtime out of the layer.
+# They are part of CXX because libtool drops them from LDFLAGS.
 # smartd uses libsystemd for Type=notify. The base has libsystemd and the
 # libucontext it needs, the toolchain has only libsystemd, hence
 # --allow-shlib-undefined at link time.
+# Since 8.0 smartctl and smartd link libsmartmon. --disable-shared builds it into
+# them: as a shared library it would need the libstdc++ the base does not have.
+# --without-devel* leaves out its headers, the static library and the examples.
 # The drivedb is the one upstream ships, installed under /usr/share/smartmontools.
 # The configuration file goes under /usr/share too, because a system extension
 # cannot ship files in /etc. smartd reads /etc/smartd.conf when it exists.
 RUN ./configure ${COMMON_CONFIGURE_ARGS} \
+      CXX="g++ -static-libstdc++ -static-libgcc" \
+      --disable-shared \
+      --enable-static \
+      --without-devel \
+      --without-devel-src \
+      --without-devel-bin \
       --sysconfdir=/etc \
       --with-systemdsystemunitdir=/usr/lib/systemd/system \
       --with-drivedbdir=/usr/share/smartmontools \
@@ -37,7 +47,10 @@ RUN ./configure ${COMMON_CONFIGURE_ARGS} \
       --without-selinux \
       --without-libcap-ng \
       --without-gnupg \
-      LDFLAGS="${LDFLAGS} -static-libstdc++ -static-libgcc -Wl,--allow-shlib-undefined"
+      LDFLAGS="${LDFLAGS} -Wl,--allow-shlib-undefined"
+# libtool also records libstdc++ as a dependency of libsmartmon and then links
+# the shared one by path. Clear that, g++ adds the static one itself.
+RUN sed -i 's/^postdeps=.*-lstdc++.*/postdeps=""/' libtool
 RUN make -j"$(nproc)"
 RUN make DESTDIR=/output install
 
