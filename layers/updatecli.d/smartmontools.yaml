@@ -3,17 +3,18 @@ name: smartmontools layer version updates
 
 sources:
   smartmontools:
-    # Upstream names releases and tags RELEASE_7_5, which is not a semver, so
-    # take the newest GitHub release and rewrite the name to 7.5.
+    # Since 8.0 upstream tags releases as v8.0 and names the tarball 8.0, so
+    # drop the v. Older releases are tagged RELEASE_7_5, which is not a semver,
+    # so the filter skips them.
     kind: githubrelease
     spec:
       owner: smartmontools
       repository: smartmontools
+      versionfilter:
+        kind: semver
+        pattern: "*"
     transformers:
-      - trimprefix: RELEASE_
-      - replacer:
-          from: _
-          to: .
+      - trimprefix: v
 
 targets:
   smartmontools_version:
