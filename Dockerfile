@@ -955,12 +955,15 @@ RUN --mount=type=bind,from=kernel-headers-stage0,source=/linux-headers,target=/k
 
 
 ########################################################
-# x86 hosted cross compiler for the emulated riscv64 stages (HADRON_CROSS=cross).
-# Only tried with an x86_64 build host; riscv64 and the GCC version are still hardcoded.
+# x86 hosted cross compiler for the emulated stages (HADRON_CROSS=cross).
+# The build host has to be x86_64. Only tried with a riscv64 target.
 ########################################################
-FROM --platform=$BUILDPLATFORM alpine:3.25.1 AS cross-gcc
-RUN apk add --no-cache build-base bash texinfo linux-headers
-ENV T=riscv64-hadron-linux-musl
+FROM alpine-build AS cross-gcc
+RUN apk add --no-cache linux-headers
+ARG BUILD_ARCH="x86_64"
+ARG VENDOR="hadron"
+ARG GCC_VERSION
+ENV T=${BUILD_ARCH}-${VENDOR}-linux-musl
 COPY --from=stage1-native /usr/include /rvroot/usr/include
 COPY --from=stage1-native /usr/lib /rvroot/usr/lib
 WORKDIR /s
@@ -968,16 +971,17 @@ COPY --from=sources-downloader /sources/downloads/binutils.tar.xz /sources/downl
 RUN for f in *.tar.*; do tar -xf $f; done && mv binutils-* binutils && mv gcc-* gcc && mv gmp-* gcc/gmp && mv mpc-* gcc/mpc && mv mpfr-* gcc/mpfr
 COPY patches/0001-gcc-atomic-template-body-gcc15.patch /s/gcc/
 RUN cd gcc && patch -p1 < 0001-gcc-atomic-template-body-gcc15.patch
-RUN mkdir bb && cd bb && ../binutils/configure --quiet --prefix=/cross --target=$T --with-sysroot=/ --disable-nls --disable-multilib --enable-plugins --disable-werror && make -s -j$(nproc) MAKEINFO=true && make -s install MAKEINFO=true
-RUN mkdir bg && cd bg && PATH=/cross/bin:$PATH ../gcc/configure --quiet --prefix=/cross --target=$T --with-sysroot=/ --with-build-sysroot=/rvroot --with-gxx-include-dir=//usr/include/c++/15.3.0 --disable-nls --enable-languages=c,c++ --enable-c99 --enable-long-long --disable-libmudflap --disable-multilib --disable-libsanitizer --disable-bootstrap LDFLAGS="-static-libstdc++ -static-libgcc" && PATH=/cross/bin:$PATH make -s -j$(nproc) all-gcc MAKEINFO=true && PATH=/cross/bin:$PATH make -s install-gcc MAKEINFO=true
+RUN mkdir bb && cd bb && ../binutils/configure --quiet --prefix=/cross --without-zstd --target=$T --with-sysroot=/ --disable-nls --disable-multilib --enable-plugins --disable-werror && make -s -j$(nproc) MAKEINFO=true && make -s install MAKEINFO=true
+RUN mkdir bg && cd bg && PATH=/cross/bin:$PATH ../gcc/configure --quiet --prefix=/cross --without-zstd --target=$T --with-sysroot=/ --with-build-sysroot=/rvroot --with-gxx-include-dir=//usr/include/c++/${GCC_VERSION} --disable-nls --enable-languages=c,c++ --enable-c99 --enable-long-long --disable-libmudflap --disable-multilib --disable-libsanitizer --disable-bootstrap LDFLAGS="-static-libstdc++ -static-libgcc" && PATH=/cross/bin:$PATH make -s -j$(nproc) all-gcc MAKEINFO=true && PATH=/cross/bin:$PATH make -s install-gcc MAKEINFO=true
 RUN mkdir -p /cross/shim /cross/lib/bfd-plugins && ln -s $(find /cross/libexec -name liblto_plugin.so) /cross/lib/bfd-plugins/ && for t in gcc g++ c++ cpp gcc-ar gcc-nm gcc-ranlib ar as ld nm ranlib strip objcopy objdump readelf; do if [ -e /cross/bin/$T-$t ]; then ln -s /cross/bin/$T-$t /cross/shim/$t; ln -s /cross/bin/$T-$t /cross/shim/$T-$t; fi; done && ln -s /cross/bin/$T-gcc /cross/shim/cc && ln -s /cross/bin/$T-gcc /cross/shim/$T-cc
 RUN mkdir -p /loader && cp -L /lib/ld-musl-x86_64.so.1 /loader/
 
 # What a cross gcc does not build (libgcc, crt files, fixed headers) comes from the native gcc.
 FROM stage1-native AS stage1-cross
+ARG GCC_VERSION
 COPY --from=cross-gcc /cross /cross
 COPY --from=cross-gcc /loader/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
-RUN n=/usr/lib/gcc/riscv64-hadron-linux-musl/15.3.0; c=/cross/lib/gcc/riscv64-hadron-linux-musl/15.3.0; mkdir -p $c && for f in $n/*; do [ -e $c/${f##*/} ] || ln -s $f $c/; done; rm -rf $c/include $c/include-fixed; ln -s $n/include $c/include; [ ! -d $n/include-fixed ] || ln -s $n/include-fixed $c/include-fixed
+RUN n=/usr/lib/gcc/${TARGET}/${GCC_VERSION}; c=/cross/lib/gcc/${TARGET}/${GCC_VERSION}; mkdir -p $c && for f in $n/*; do [ -e $c/${f##*/} ] || ln -s $f $c/; done; rm -rf $c/include $c/include-fixed; ln -s $n/include $c/include; [ ! -d $n/include-fixed ] || ln -s $n/include-fixed $c/include-fixed
 ENV PATH=/cross/shim:$PATH
 RUN cd /tmp && gcc -dumpmachine && gcc --version | head -1 && printf '#include <stdio.h>\nint main(){puts("ok");}\n' > /tmp/a.c && gcc -Os -flto=auto /tmp/a.c -o /tmp/a && /tmp/a && printf '#include <iostream>\nint main(){std::cout<<"ok\\n";}\n' > /tmp/b.cc && g++ -Os -flto=auto /tmp/b.cc -o /tmp/b && /tmp/b && rm /tmp/a* /tmp/b*
 
