@@ -274,7 +274,7 @@ packages:
 
   flex:
     version_arg: FLEX_VERSION
-    sha256: f879034ee6878327c88efd6f61a715437113d5a6e072644a652f5461e13a97b3
+    sha256: ace70dc21e7a2d7632208f56a80520a578ed7fc174d3215d8cf611027261cb89
     urls:
       - https://github.com/westes/flex/releases/download/v${version}/flex-${version}.tar.gz
     filename: flex.tar.gz
@@ -793,7 +793,7 @@ packages:
 
   pkgconf:
     version_arg: PKGCONFIG_VERSION
-    sha256: d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4
+    sha256: 0f97be8a3e716e5fb8b9269dc66585a5904a51e85086c160d37d4d5f7cd1c2df
     urls:
       - https://distfiles.dereferenced.org/pkgconf/pkgconf-${version}.tar.xz
     filename: pkgconf.tar.xz
