@@ -15,7 +15,7 @@ FROM ghcr.io/kairos-io/hadron-toolchain:${HADRON_TOOLCHAIN_VERSION} AS downloade
 WORKDIR /sources
 
 # Upstream tags releases as RELEASE_7_5 and names the tarball 7.5.
-ARG SMARTMONTOOLS_VERSION=7.5
+ARG SMARTMONTOOLS_VERSION=v8.0
 RUN curl -fL "https://github.com/smartmontools/smartmontools/releases/download/RELEASE_$(echo "${SMARTMONTOOLS_VERSION}" | tr . _)/smartmontools-${SMARTMONTOOLS_VERSION}.tar.gz" -o smartmontools.tar.gz
 RUN tar -xf smartmontools.tar.gz && mv smartmontools-* smartmontools
 
